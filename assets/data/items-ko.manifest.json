@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "66eceba69eb2398958bdb133b241a69c13672b6c",
+  "sourceRevision": "6785cef83d62da676610c413f547744f1c3967ca",
   "source": {
     "id": "Ra-Workspace/ffxiv-datamining-ko",
     "branch": "master",
     "path": "csv/Item.csv",
-    "url": "https://raw.githubusercontent.com/Ra-Workspace/ffxiv-datamining-ko/66eceba69eb2398958bdb133b241a69c13672b6c/csv/Item.csv",
-    "revisionUrl": "https://github.com/Ra-Workspace/ffxiv-datamining-ko/commit/66eceba69eb2398958bdb133b241a69c13672b6c"
+    "url": "https://raw.githubusercontent.com/Ra-Workspace/ffxiv-datamining-ko/6785cef83d62da676610c413f547744f1c3967ca/csv/Item.csv",
+    "revisionUrl": "https://github.com/Ra-Workspace/ffxiv-datamining-ko/commit/6785cef83d62da676610c413f547744f1c3967ca"
   },
-  "generatedAt": "2026-10-22T14:34:50.917Z",
+  "generatedAt": "2026-12-05T01:27:09.920Z",
   "total": 29312,
   "slots": {
     "head": 3307,
@@ -22,13 +22,13 @@
     "bracelet": 1246,
     "ring": 1295
   },
-  "dataSha256": "e32dac897072389a5f862e96d12b2af281236c2f2d0a61bb032a77ea4ec90ac5",
+  "dataSha256": "e04690b6b0ef9356772a9a750ac7f9c3fcc2e895200b30f6c7f4018ca1bee285",
   "audit": {
     "sourceRows": 52804,
-    "namedRows": 51235,
+    "namedRows": 51238,
     "indexedRecords": 29312,
     "invalidIdRows": 4,
-    "emptyNameRows": 1565,
-    "ignoredRows": 21923
+    "emptyNameRows": 1562,
+    "ignoredRows": 21926
   }
 }
