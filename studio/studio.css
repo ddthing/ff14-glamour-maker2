@@ -130,7 +130,8 @@ kbd { font: 500 11px var(--mono); color: var(--text-3); }
   display: flex; align-items: center; gap: 10px; width: 100%;
   padding: 8px 10px; border-radius: var(--r-sm); text-align: left;
 }
-.menu-item:hover, .menu-item:focus-visible { background: var(--panel-3); outline: none; }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--panel-3); outline: none; }
+.menu-item:disabled { opacity: 0.45; cursor: default; }
 .menu-item > svg { color: var(--text-2); }
 .menu-item-text { display: grid; flex: 1; }
 .menu-item-text small { color: var(--text-3); font-size: 11.5px; }

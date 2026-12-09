@@ -331,12 +331,14 @@
       ctx.font = font(size, weight, family);
       track(ctx, -size * 0.02);
       const lines = wrap(ctx, text, maxW, 99);
-      if (lines.length <= maxLines && lines.every((l) => measure(ctx, l) <= maxW)) return { size, lines };
+      if (lines.length <= maxLines && lines.every((l) => measure(ctx, l) <= maxW)) { track(ctx, 0); return { size, lines }; }
       if (size <= minSize) break;
       size = Math.max(minSize, size * 0.92);
     }
     ctx.font = font(size, weight, family);
-    return { size, lines: wrap(ctx, text, maxW, maxLines) };
+    const lines = wrap(ctx, text, maxW, maxLines);
+    track(ctx, 0);
+    return { size, lines };
   }
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
@@ -396,6 +398,7 @@
     ctx.fillStyle = fg;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
+    track(ctx, 0);
     ctx.font = font(unit * 0.75, 650);
     ctx.fillText(`캐릭터 ${pad2(index + 1)} 사진 추가`, cx, cy + unit * 1.2);
     ctx.font = font(unit * 0.55, 500);
@@ -1206,7 +1209,10 @@
     $("showGear").checked = doc.showGear;
     $("showDyes").checked = doc.showDyes;
     const { w, h } = FORMATS[doc.format];
-    $("exportSize").textContent = `${w} × ${h} px`;
+    const hasPhoto = doc.characters.some((c) => c.image);
+    const png = $("exportMenu").querySelector('[data-action="png"]');
+    png.disabled = !hasPhoto;
+    $("exportSize").textContent = hasPhoto ? `${w} × ${h} px` : "사진을 먼저 추가하세요";
   }
 
   function syncPhotoControls() {
@@ -1472,6 +1478,34 @@
       </button>`).join("")
       + `<div class="results-empty" style="padding:8px 10px"><div class="manual"><span style="flex:1">찾는 아이템이 없나요?</span><button class="btn btn-ghost sm" type="button" data-manual-open>직접 입력</button></div></div>`);
   }
+  // The deployed search API is backed by one index file per slot; an
+  // all-slot query would make it load every file at once and time out.
+  // So "all slots" is ten slot-scoped requests merged here.
+  async function fetchSlot(q, slot, signal) {
+    const url = `/api/items/search?q=${encodeURIComponent(q)}&language=ko&slot=${slot}`;
+    for (let attempt = 0; ; attempt += 1) {
+      const res = await fetch(url, { signal });
+      if (res.ok) return (await res.json()).results || [];
+      if (attempt >= 2 || ![502, 503, 504].includes(res.status)) throw new Error(String(res.status));
+      await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+    }
+  }
+  async function searchItems(q, slot, signal) {
+    if (slot) return fetchSlot(q, slot, signal);
+    const settled = await Promise.allSettled(SLOTS.map((s) => fetchSlot(q, s.key, signal)));
+    if (signal.aborted) throw new DOMException("aborted", "AbortError");
+    const ok = settled.filter((r) => r.status === "fulfilled");
+    if (!ok.length) throw settled[0].reason;
+    const needle = q.toLowerCase();
+    const rank = (r) => {
+      const n = (r.names?.ko || "").toLowerCase();
+      return n === needle ? 0 : n.startsWith(needle) ? 1 : 2;
+    };
+    return ok.flatMap((r) => r.value.map((item, i) => ({ item, i })))
+      .sort((x, y) => rank(x.item) - rank(y.item) || x.i - y.i)
+      .map((x) => x.item);
+  }
+
   const runSearch = debounce(async () => {
     const q = $("searchInput").value.trim();
     if (!q) { closeResults(); return; }
@@ -1484,10 +1518,7 @@
       searchCtrl?.abort();
       searchCtrl = new AbortController();
       try {
-        const url = `/api/items/search?q=${encodeURIComponent(q)}&language=ko${scope ? `&slot=${scope}` : ""}`;
-        const res = await fetch(url, { signal: searchCtrl.signal });
-        if (!res.ok) throw new Error(String(res.status));
-        data = (await res.json()).results || [];
+        data = await searchItems(q, scope, searchCtrl.signal);
         searchCache.set(key, data);
       } catch (err) {
         if (err.name === "AbortError") return;
@@ -1598,7 +1629,11 @@
     const inField = ev.target.closest?.("input, textarea, select");
     if (mod && ev.key.toLowerCase() === "z" && !inField) { ev.preventDefault(); ev.shiftKey ? redo() : undo(); return; }
     if (mod && ev.key.toLowerCase() === "y" && !inField) { ev.preventDefault(); redo(); return; }
-    if (mod && ev.key.toLowerCase() === "e") { ev.preventDefault(); exportPng(); return; }
+    if (mod && ev.key.toLowerCase() === "e") {
+      ev.preventDefault();
+      if (doc.characters.some((c) => c.image)) exportPng(); else toast("사진을 먼저 추가하세요.", "error");
+      return;
+    }
     if (inField) return;
     if (ev.shiftKey && ev.code === "Digit1") { ev.preventDefault(); fitView(); }
     if (ev.key === "Escape" && !menu.hidden) toggleMenu(false);
