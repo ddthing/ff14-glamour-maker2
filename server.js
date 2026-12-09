@@ -43,6 +43,8 @@ const contentTypes = {
 const koreanItemCsvUrl = "https://raw.githubusercontent.com/Ra-Workspace/ffxiv-datamining-ko/master/csv/Item.csv";
 const koreanItemSnapshotPath = path.join(root, "assets", "data", "items-ko.json");
 const koreanItemSnapshotBasePath = path.join(root, "assets", "data", "items-ko");
+const intlItemSnapshotPath = path.join(root, "assets", "data", "items-intl.json");
+const intlItemIndexPromises = new Map();
 const itemSearchCache = new Map();
 const itemSearchInflight = new Map();
 const koreanItemIndexPromises = new Map();
@@ -111,6 +113,24 @@ async function loadKoreanItemIndex(slot = "") {
   return promise;
 }
 
+function loadIntlItemIndex(slot = "") {
+  const cacheKey = slot || "all";
+  const cached = intlItemIndexPromises.get(cacheKey);
+  if (cached) return cached;
+  const promise = (async () => {
+    const slotPath = path.join(root, "assets", "data", `items-intl-${slot}.json`);
+    const filePath = slot && fs.existsSync(slotPath) ? slotPath : intlItemSnapshotPath;
+    const records = JSON.parse(await fs.promises.readFile(filePath, "utf8"));
+    if (!Array.isArray(records) || !records.length) throw new Error("다국어 아이템 snapshot이 비어 있습니다.");
+    return slot && filePath === intlItemSnapshotPath ? records.filter((record) => record?.slot === slot) : records;
+  })();
+  intlItemIndexPromises.set(cacheKey, promise);
+  promise.catch(() => {
+    if (intlItemIndexPromises.get(cacheKey) === promise) intlItemIndexPromises.delete(cacheKey);
+  });
+  return promise;
+}
+
 function readKoreanItemSnapshot(snapshotPath = koreanItemSnapshotPath) {
   const cached = koreanItemSnapshotPromises.get(snapshotPath);
   if (cached) return cached;
@@ -142,7 +162,7 @@ async function handleItemSearch(request, response) {
   const query = (requestUrl.searchParams.get("q") || "").trim().slice(0, 80);
   const requestedSlot = requestUrl.searchParams.get("slot") || "";
   const slot = searchModule.supportedSlots.includes(requestedSlot) ? requestedSlot : "";
-  const requestedLanguage = ["ko", "en", "ja"].includes(requestUrl.searchParams.get("language"))
+  const requestedLanguage = searchModule.supportedLanguages.includes(requestUrl.searchParams.get("language"))
     ? requestUrl.searchParams.get("language")
     : "ko";
   if (!query || (!/^\d+$/.test(query) && query.length < 2)) {
@@ -163,14 +183,26 @@ async function handleItemSearch(request, response) {
   let pending = itemSearchInflight.get(cacheKey);
   if (!pending) {
     pending = (async () => {
-      const results = language === "ko"
-        ? searchModule.searchKoreanItems(await loadKoreanItemIndex(slot), query, slot)
-        : await searchModule.searchXivItems(query, language, slot, { version: process.env.XIVAPI_VERSION || "" });
-      const payload = {
-        results,
-        language,
-        source: language === "ko" ? "ffxiv-ko-snapshot" : "xivapi",
-      };
+      const [korean, intl] = await Promise.allSettled([loadKoreanItemIndex(slot), loadIntlItemIndex(slot)]);
+      let payload;
+      if (intl.status === "fulfilled") {
+        payload = {
+          results: searchModule.searchMultilingualItems(korean.status === "fulfilled" ? korean.value : [], intl.value, query, language, slot),
+          language,
+          source: "ffxiv-snapshot",
+        };
+      } else if (language === "ko") {
+        if (korean.status === "rejected") throw korean.reason;
+        payload = { results: searchModule.searchKoreanItems(korean.value, query, slot), language, source: "ffxiv-ko-snapshot" };
+      } else if (language === "en" || language === "ja") {
+        payload = {
+          results: await searchModule.searchXivItems(query, language, slot, { version: process.env.XIVAPI_VERSION || "" }),
+          language,
+          source: "xivapi",
+        };
+      } else {
+        throw intl.reason;
+      }
       const expiresAt = Date.now() + itemSearchCacheTtlMs;
       itemSearchCache.set(cacheKey, {
         expiresAt,
@@ -619,7 +651,7 @@ const server = http.createServer(async (request, response) => {
   };
   const relativePath = requestPath === "/" ? "index.html" : (Object.hasOwn(cleanPagePaths, requestPath) ? cleanPagePaths[requestPath] : requestPath.replace(/^\/+/, ""));
   const publicFile = ["index.html", "app.js", "styles.css", "robots.txt", "sitemap.xml", "site.webmanifest", "google96c42eb007c2a9a8.html", "models/look-editor.js", "models/look-book.js", "models/image-assets.js", "models/image-validation.js", "models/draft-storage.js", "models/draft-schema.js", "models/i18n.js", "models/public-pages.js", "models/item-records.js", "models/item-search.js", "models/crop-plan.js", "models/card-layout.js", "models/card-copy.js", "models/card-gear-copy.js", "models/color-contrast.js", "models/card-materials.js", "models/card-png.js", "models/editor-navigation.js", "models/editor-history.js", "models/editor-theme.js", "models/title-typography.js", "models/background-removal.js", "terms/index.html", "privacy/index.html", "guide/index.html", "contact/index.html", "support/index.html"].includes(relativePath)
-    || /^studio\/(index\.html|studio\.css|studio\.js)$/.test(relativePath)
+    || /^studio\/(index\.html|studio\.css|studio\.js|i18n\.js)$/.test(relativePath)
     || /^(styles\/[^/]+\.css|assets\/(data|fonts|icons|themes)\/(?:[^/]+\/)*[^/]+\.(json|ttf|woff2?|svg|png|jpe?g|webp))$/.test(relativePath);
   const isAdditionalPublicModel = ["models/background-style.js", "models/draft-autosave.js", "models/look-record.js", "models/lucian-language.js", "models/lucian-tour.js", "models/equipment.js", "models/card-composition.js", "models/gear-sheet.js", "models/zip-store.js", "models/equipment-sheet-export.js"].includes(relativePath);
   const filePath = path.resolve(root, relativePath);

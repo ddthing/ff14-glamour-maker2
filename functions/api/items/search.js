@@ -2,13 +2,16 @@ import {
   normaliseItemSearchText,
   resolveItemSearchLanguage,
   searchKoreanItems,
+  searchMultilingualItems,
   searchXivItems,
   supportedLanguages,
   supportedSlots,
 } from "../../_shared/item-search.mjs";
 
-const koreanIndexBasePath = "/assets/data/items-ko";
-const koreanIndexFallbackPath = "/assets/data/items-ko.json";
+const indexPaths = {
+  ko: { base: "/assets/data/items-ko", full: "/assets/data/items-ko.json" },
+  intl: { base: "/assets/data/items-intl", full: "/assets/data/items-intl.json" },
+};
 const koreanIndexSlots = supportedSlots;
 const cacheTtlSeconds = 300;
 const staleTtlMs = 24 * 60 * 60 * 1000;
@@ -96,14 +99,27 @@ export async function onRequestGet(context) {
 }
 
 async function resolveSearch(context, query, language, slot) {
-  if (language === "ko") {
-    const index = await loadKoreanIndex(context, slot);
+  const [korean, intl] = await Promise.allSettled([
+    loadIndex(context, "ko", slot),
+    loadIndex(context, "intl", slot),
+  ]);
+  if (intl.status === "fulfilled") {
     return {
-      results: searchKoreanItems(index, query, slot),
+      results: searchMultilingualItems(korean.status === "fulfilled" ? korean.value : [], intl.value, query, language, slot),
+      language,
+      source: "ffxiv-snapshot",
+    };
+  }
+  console.error(`[item-search] multilingual index unavailable: ${intl.reason?.message}`);
+  if (language === "ko") {
+    if (korean.status === "rejected") throw korean.reason;
+    return {
+      results: searchKoreanItems(korean.value, query, slot),
       language,
       source: "ffxiv-ko-snapshot",
     };
   }
+  if (language !== "en" && language !== "ja") throw intl.reason;
   return {
     results: await searchXivItems(query, language, slot, {
       version: context.env.XIVAPI_VERSION || "",
@@ -113,29 +129,32 @@ async function resolveSearch(context, query, language, slot) {
   };
 }
 
-async function loadKoreanIndex(context, slot = "") {
-  const cacheKey = supportedSlots.includes(slot) ? slot : "all";
+async function loadIndex(context, kind, slot = "") {
+  const scope = supportedSlots.includes(slot) ? slot : "all";
+  const cacheKey = `${kind}:${scope}`;
   const cached = koreanIndexPromises.get(cacheKey);
   if (cached) return cached;
-  if (!context.env.ASSETS?.fetch) throw new Error("한국어 아이템 인덱스 바인딩이 없습니다.");
+  if (!context.env.ASSETS?.fetch) throw new Error("아이템 인덱스 바인딩이 없습니다.");
+  const paths = indexPaths[kind];
   const promise = (async () => {
-    if (cacheKey !== "all") {
-      const slotUrl = new URL(`${koreanIndexBasePath}-${cacheKey}.json`, context.request.url);
+    if (scope !== "all") {
+      const slotUrl = new URL(`${paths.base}-${scope}.json`, context.request.url);
       try {
         return await fetchKoreanIndexAsset(context.env.ASSETS, slotUrl);
       } catch (error) {
         if (error.status !== 404) throw error;
-        return fetchKoreanIndexAsset(context.env.ASSETS, new URL(koreanIndexFallbackPath, context.request.url));
+        const full = await fetchKoreanIndexAsset(context.env.ASSETS, new URL(paths.full, context.request.url));
+        return full.filter((record) => record?.slot === scope);
       }
     }
 
     try {
-      return await fetchKoreanIndexAsset(context.env.ASSETS, new URL(koreanIndexFallbackPath, context.request.url));
+      return await fetchKoreanIndexAsset(context.env.ASSETS, new URL(paths.full, context.request.url));
     } catch (error) {
       if (error.status !== 404) throw error;
       const parts = await Promise.all(koreanIndexSlots.map((part) => fetchKoreanIndexAsset(
         context.env.ASSETS,
-        new URL(`${koreanIndexBasePath}-${part}.json`, context.request.url),
+        new URL(`${paths.base}-${part}.json`, context.request.url),
       )));
       return parts.flat();
     }
@@ -162,12 +181,12 @@ async function fetchKoreanIndexAsset(assets, assetUrl) {
       continue;
     }
     if (!response.ok) {
-      const error = new Error(`한국어 아이템 인덱스 응답 오류 (${response.status})`);
+      const error = new Error(`아이템 인덱스 응답 오류 (${response.status})`);
       error.status = response.status;
       throw error;
     }
     const index = await response.json();
-    if (!Array.isArray(index) || !index.length) throw new Error("한국어 아이템 인덱스가 비어 있습니다.");
+    if (!Array.isArray(index) || !index.length) throw new Error("아이템 인덱스가 비어 있습니다.");
     return index;
   }
 }

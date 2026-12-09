@@ -40,6 +40,7 @@ assert.match(wranglerConfig, /^compatibility_date\s*=\s*"\d{4}-\d{2}-\d{2}"\s*$/
       assert.deepEqual([...materialHeader.subarray(0, 4)], [82, 73, 70, 70], `optimized material must remain a RIFF asset: ${material}`);
       assert.deepEqual([...materialContainer], [87, 69, 66, 80], `optimized material must remain a WebP asset: ${material}`);
     }
+    assert.equal(fs.existsSync(path.join(output, "assets", "data", "items-intl.json")), false, "the full multilingual index should not ship in the Pages bundle");
     const recordsBySlot = new Map();
     slots.forEach((slot) => {
       const file = path.join(output, "assets", "data", `items-ko-${slot}.json`);
@@ -48,6 +49,8 @@ assert.match(wranglerConfig, /^compatibility_date\s*=\s*"\d{4}-\d{2}-\d{2}"\s*$/
       assert.ok(records.length > 0, `empty slot-partitioned item index: ${slot}`);
       assert.ok(records.every((record) => record.slot === slot), `wrong slot record in partition: ${slot}`);
       recordsBySlot.set(slot, records);
+      const intlRecords = JSON.parse(fs.readFileSync(path.join(output, "assets", "data", `items-intl-${slot}.json`), "utf8"));
+      assert.ok(intlRecords.length > 0 && intlRecords.every((record) => record.slot === slot), `bad multilingual partition: ${slot}`);
     });
     assert.equal(fs.existsSync(path.join(output, "assets", "data", "items-ko.json")), false, "the full index should not ship in the Pages bundle");
     assert.equal(fs.existsSync(path.join(output, "functions")), false, "Pages Functions must stay at the project root instead of shipping as static source files");
@@ -76,7 +79,10 @@ assert.match(wranglerConfig, /^compatibility_date\s*=\s*"\d{4}-\d{2}-\d{2}"\s*$/
       assert.equal(response.status, 200, `slot search failed: ${slot}`);
       const payload = await response.json();
       assert.ok(payload.results.some((record) => record.id === expected.id), `slot search missed indexed record: ${slot}`);
-      assert.equal(assetRequests.at(-1), `/assets/data/items-ko-${slot}.json`, `slot search loaded the wrong asset: ${slot}`);
+      const loaded = assetRequests.splice(0);
+      assert.ok(loaded.includes(`/assets/data/items-ko-${slot}.json`), `slot search missed its Korean asset: ${slot}`);
+      assert.ok(loaded.includes(`/assets/data/items-intl-${slot}.json`), `slot search missed its multilingual asset: ${slot}`);
+      assert.ok(loaded.every((asset) => asset.endsWith(`-${slot}.json`)), `slot search loaded another slot's asset: ${slot}`);
     }
 
     const allExpected = recordsBySlot.get("body")[0];

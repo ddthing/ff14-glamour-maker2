@@ -4,19 +4,20 @@ import {
 } from "./item-slots.mjs";
 
 const itemSlotLabels = {
-  head: { ko: "머리", en: "Head", ja: "頭" },
-  body: { ko: "몸", en: "Body", ja: "胴" },
-  hands: { ko: "손", en: "Hands", ja: "手" },
-  legs: { ko: "다리", en: "Legs", ja: "脚" },
-  feet: { ko: "발", en: "Feet", ja: "足" },
-  weapon: { ko: "무기", en: "Weapon", ja: "武器" },
-  earrings: { ko: "귀걸이", en: "Earrings", ja: "耳飾り" },
-  necklace: { ko: "목걸이", en: "Necklace", ja: "首飾り" },
-  bracelet: { ko: "팔찌", en: "Bracelet", ja: "腕輪" },
-  ring: { ko: "반지", en: "Ring", ja: "指輪" },
+  head: { ko: "머리", en: "Head", ja: "頭", de: "Kopf", fr: "Tête", zh: "头部", tc: "頭部" },
+  body: { ko: "몸", en: "Body", ja: "胴", de: "Körper", fr: "Torse", zh: "身体", tc: "身體" },
+  hands: { ko: "손", en: "Hands", ja: "手", de: "Hände", fr: "Mains", zh: "手臂", tc: "手臂" },
+  legs: { ko: "다리", en: "Legs", ja: "脚", de: "Beine", fr: "Jambes", zh: "腿部", tc: "腿部" },
+  feet: { ko: "발", en: "Feet", ja: "足", de: "Füße", fr: "Pieds", zh: "脚部", tc: "腳部" },
+  weapon: { ko: "무기", en: "Weapon", ja: "武器", de: "Waffe", fr: "Arme", zh: "武器", tc: "武器" },
+  earrings: { ko: "귀걸이", en: "Earrings", ja: "耳飾り", de: "Ohrringe", fr: "Boucles d'oreilles", zh: "耳饰", tc: "耳飾" },
+  necklace: { ko: "목걸이", en: "Necklace", ja: "首飾り", de: "Halskette", fr: "Collier", zh: "项链", tc: "項鍊" },
+  bracelet: { ko: "팔찌", en: "Bracelet", ja: "腕輪", de: "Armband", fr: "Bracelet", zh: "手镯", tc: "手鐲" },
+  ring: { ko: "반지", en: "Ring", ja: "指輪", de: "Ring", fr: "Bague", zh: "戒指", tc: "戒指" },
 };
 
-export const supportedLanguages = ["ko", "en", "ja"];
+export const supportedLanguages = ["ko", "en", "ja", "de", "fr", "zh", "tc"];
+export const itemNameLanguages = ["ko", "en", "de", "fr", "ja", "zh", "tc"];
 export const supportedSlots = supportedItemSlots;
 
 const legacyIconUrlPattern = /^\/i\/(\d{6})\/(\d{6})\.png$/u;
@@ -26,6 +27,11 @@ export function normaliseItemSearchText(value) {
   return String(value || "")
     .normalize("NFKC")
     .toLocaleLowerCase("ko-KR")
+    // Accents are optional when typing German or French names. NFC restores
+    // Hangul syllables after the decomposition.
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/gu, "")
+    .normalize("NFC")
     .replace(/자켓/gu, "재킷")
     .replace(/[\s\p{P}\p{S}]+/gu, "");
 }
@@ -79,6 +85,7 @@ function buildIconAssetUrl(bucket, icon) {
 
 export function resolveItemSearchLanguage(query, requestedLanguage) {
   if (/^\d+$/.test(query)) return requestedLanguage;
+  if (["de", "fr", "zh", "tc"].includes(requestedLanguage) && !/[\uAC00-\uD7A3]/u.test(query)) return requestedLanguage;
   if (/[\uAC00-\uD7A3]/u.test(query)) return "ko";
   if (/[\u3040-\u30FF]/u.test(query)) return "ja";
   return requestedLanguage === "ja" ? "ja" : "en";
@@ -252,4 +259,108 @@ async function fetchJson(url, fetchImpl) {
       clearTimeout(timeout);
     }
   }
+}
+
+// Multilingual catalog: the Korean snapshot plus the six other game languages
+// (items-intl), joined by item ID. Every result carries all known names so a
+// card can switch languages without searching again.
+const multilingualIndexCache = new WeakMap();
+
+export function buildMultilingualIndex(koreanIndex = [], intlIndex = []) {
+  const byId = new Map();
+  (Array.isArray(intlIndex) ? intlIndex : []).forEach((record) => {
+    const id = String(record?.id || "");
+    if (!id || !supportedSlots.includes(record?.slot)) return;
+    const names = {};
+    itemNameLanguages.forEach((language) => {
+      const name = String(record.names?.[language] || "").trim();
+      if (name) names[language] = name;
+    });
+    if (!Object.keys(names).length) return;
+    const itemLevel = Number(record.itemLevel);
+    byId.set(id, {
+      id,
+      slot: record.slot,
+      iconUrl: buildIconUrl(record.icon) || normaliseIconUrl(record.iconUrl),
+      itemLevel: Number.isFinite(itemLevel) && itemLevel > 0 ? itemLevel : null,
+      names,
+    });
+  });
+  (Array.isArray(koreanIndex) ? koreanIndex : []).forEach((record) => {
+    const korean = normaliseKoreanRecord(record);
+    if (!korean) return;
+    const existing = byId.get(korean.id);
+    if (existing) {
+      existing.names.ko = korean.names.ko;
+      if (!existing.iconUrl) existing.iconUrl = korean.iconUrl;
+      if (!existing.itemLevel) existing.itemLevel = korean.itemLevel;
+    } else {
+      byId.set(korean.id, { id: korean.id, slot: korean.slot, iconUrl: korean.iconUrl, itemLevel: korean.itemLevel, names: { ko: korean.names.ko } });
+    }
+  });
+  const all = [...byId.values()]
+    .sort((left, right) => Number(left.id) - Number(right.id))
+    .map((item) => ({
+      ...item,
+      searchNames: Object.fromEntries(Object.entries(item.names).map(([language, name]) => [language, normaliseItemSearchText(name)])),
+    }));
+  return all;
+}
+
+function getMultilingualIndex(koreanIndex, intlIndex) {
+  const koKey = Array.isArray(koreanIndex) ? koreanIndex : [];
+  const intlKey = Array.isArray(intlIndex) ? intlIndex : [];
+  let byKorean = multilingualIndexCache.get(intlKey);
+  if (!byKorean) {
+    byKorean = new WeakMap();
+    multilingualIndexCache.set(intlKey, byKorean);
+  }
+  let index = byKorean.get(koKey);
+  if (!index) {
+    index = buildMultilingualIndex(koKey, intlKey);
+    byKorean.set(koKey, index);
+  }
+  return index;
+}
+
+// Ranks the requested language first; a name in another language still
+// matches (typing English while the card is French) but ranks lower.
+export function searchMultilingualItems(koreanIndex, intlIndex, query, language, slot, limit = 8) {
+  const lang = itemNameLanguages.includes(language) ? language : "ko";
+  const queryNormalized = normaliseItemSearchText(query);
+  const numeric = /^\d+$/.test(query);
+  const matches = [];
+  getMultilingualIndex(koreanIndex, intlIndex).forEach((item, order) => {
+    if (slot && item.slot !== slot) return;
+    let score = -1;
+    if (numeric && item.id === query) score = 1000;
+    else if (queryNormalized) {
+      Object.entries(item.searchNames).forEach(([nameLanguage, searchName]) => {
+        const textScore = scoreText(searchName, queryNormalized);
+        if (textScore < 0) return;
+        score = Math.max(score, nameLanguage === lang ? textScore : textScore - 300);
+      });
+    }
+    if (score >= 0) matches.push({ item, score, order });
+  });
+  return matches
+    .sort((left, right) => right.score - left.score || left.order - right.order)
+    .slice(0, limit)
+    .map(({ item }) => ({
+      id: item.id,
+      slot: item.slot,
+      icon: "",
+      iconUrl: item.iconUrl,
+      names: { ...item.names },
+      meta: { [lang]: itemMeta(item.slot, item.itemLevel, lang) },
+      itemLevel: item.itemLevel,
+      source: "ffxiv-snapshot",
+    }));
+}
+
+function scoreText(searchName, queryNormalized) {
+  if (searchName === queryNormalized) return 900;
+  if (searchName.startsWith(queryNormalized)) return 700;
+  if (searchName.includes(queryNormalized)) return 500;
+  return -1;
 }

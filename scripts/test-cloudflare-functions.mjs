@@ -113,6 +113,7 @@ try {
     env: {
       ASSETS: {
         fetch: async (url) => {
+          if (!String(url).includes("/items-ko")) return new Response("not found", { status: 404 });
           assetUrls.push(String(url));
           indexFetches++;
           if (indexFetches === 1) return new Response("temporary failure", { status: 503 });
@@ -150,13 +151,13 @@ try {
     ["ring", "1581", "구식 뼈 반지"],
   ];
   for (const [slot, id, name] of accessoryRecords) {
-    let requestedAsset = "";
+    const requestedAssets = [];
     const response = await onRequestGet({
       request: new Request(`https://tuyeong-set-maker2.example/api/items/search?q=${encodeURIComponent(name)}&slot=${slot}&language=ko`),
       env: {
         ASSETS: {
           fetch: async (url) => {
-            requestedAsset = String(url);
+            requestedAssets.push(String(url));
             return new Response(JSON.stringify([{ id, slot, names: { ko: name }, itemLevel: 1 }]), {
               status: 200,
               headers: { "Content-Type": "application/json" },
@@ -167,7 +168,8 @@ try {
     });
     assert.equal(response.status, 200, `${slot} snapshot search should succeed`);
     assert.equal((await response.json()).results[0].id, id, `${slot} search should return its matching item`);
-    assert.ok(requestedAsset.endsWith(`/assets/data/items-ko-${slot}.json`), `${slot} search should fetch its partition`);
+    assert.ok(requestedAssets.some((url) => url.endsWith(`/assets/data/items-ko-${slot}.json`)), `${slot} search should fetch its partition`);
+    assert.ok(requestedAssets.some((url) => url.endsWith(`/assets/data/items-intl-${slot}.json`)), `${slot} search should fetch its multilingual partition`);
   }
 
   let response = await onRequestPost({ request: request(), env: {} });

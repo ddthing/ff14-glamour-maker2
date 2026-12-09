@@ -92,16 +92,24 @@ function assertSafeOutputPath(outputPath) {
 }
 
 function partitionKoreanItemIndex(buildRoot, koreanIndexSlots) {
-  const sourcePath = path.join(buildRoot, 'assets', 'data', 'items-ko.json');
-  if (!fs.existsSync(sourcePath)) throw new Error(`Missing Korean item index: ${sourcePath}`);
+  partitionItemIndex(buildRoot, koreanIndexSlots, 'items-ko', 'Korean', true);
+  partitionItemIndex(buildRoot, koreanIndexSlots, 'items-intl', 'multilingual', false);
+}
+
+function partitionItemIndex(buildRoot, slots, baseName, label, required) {
+  const sourcePath = path.join(buildRoot, 'assets', 'data', `${baseName}.json`);
+  if (!fs.existsSync(sourcePath)) {
+    if (!required) return;
+    throw new Error(`Missing ${label} item index: ${sourcePath}`);
+  }
   const records = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
-  if (!Array.isArray(records) || !records.length) throw new Error('Korean item index is empty.');
+  if (!Array.isArray(records) || !records.length) throw new Error(`${label} item index is empty.`);
   const outputDirectory = path.dirname(sourcePath);
-  for (const slot of koreanIndexSlots) {
+  for (const slot of slots) {
     const slotRecords = records.filter((record) => record?.slot === slot);
-    if (!slotRecords.length) throw new Error(`Korean item index has no records for slot: ${slot}`);
-    fs.writeFileSync(path.join(outputDirectory, `items-ko-${slot}.json`), `${JSON.stringify(slotRecords)}\n`, 'utf8');
+    if (!slotRecords.length) throw new Error(`${label} item index has no records for slot: ${slot}`);
+    fs.writeFileSync(path.join(outputDirectory, `${baseName}-${slot}.json`), `${JSON.stringify(slotRecords)}\n`, 'utf8');
   }
   fs.rmSync(sourcePath, { force: true });
-  console.log(`Partitioned ${records.length} Korean item records by equipment slot.`);
+  console.log(`Partitioned ${records.length} ${label} item records by equipment slot.`);
 }

@@ -6,6 +6,28 @@
 (() => {
   "use strict";
 
+  // ---------------------------------------------------------------- language
+  const I18N = window.StudioI18n;
+  const LANG_IDS = I18N.LANGS.map((l) => l.id);
+  let uiLang = (() => {
+    try { const saved = localStorage.getItem("studio-lang"); if (LANG_IDS.includes(saved)) return saved; } catch { /* ignore */ }
+    return I18N.detect();
+  })();
+  const tr = (key, vars) => I18N.t(uiLang, key, vars);
+  const slotName = (key) => I18N.slotLabel(uiLang, key);
+
+  // Gear keeps every official name the catalog returned, so the card can
+  // switch languages without searching again. Fallback: English, then any.
+  function itemName(g, lang) {
+    if (!g) return "";
+    const n = g.names || {};
+    return n[lang] || n.en || n.ko || Object.values(n).find(Boolean) || g.name || "";
+  }
+  function nameFallback(g, lang) {
+    if (!g?.names || g.names[lang] || !Object.keys(g.names).length) return "";
+    return lang === "tc" && g.names.en ? "slot.notInTc" : "slot.noName";
+  }
+
   // ---------------------------------------------------------------- constants
   const SLOTS = [
     { key: "weapon", label: "무기", en: "WEAPON" },
@@ -32,8 +54,26 @@
     { id: "black", name: "블랙", bg: "#121314", surface: "#1d1e20", fg: "#f4f4f3", muted: "rgba(244,244,243,0.58)", line: "rgba(244,244,243,0.16)", accent: "rgba(244,244,243,0.82)", hi: "#ffffff", glow: "#232427" },
   ];
   const PALETTE_BY_ID = Object.fromEntries(PALETTES.map((p) => [p.id, p]));
-  const SANS = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif';
-  const SERIF = '"Noto Serif KR", "Nanum Myeongjo", "Apple SD Gothic Neo", serif';
+  // Pretendard has no kana or Han ideographs; the card adds the matching
+  // Noto face so Japanese and Chinese names render with the right glyphs.
+  const CJK_SANS = { ja: '"Noto Sans JP", ', zh: '"Noto Sans SC", ', tc: '"Noto Sans TC", ' };
+  const CJK_SERIF = { ja: '"Noto Serif JP", ', zh: '"Noto Serif SC", ', tc: '"Noto Serif TC", ' };
+  const GOOGLE_FAMILIES = { ja: ["Noto+Sans+JP:wght@500;600;700;850", "Noto+Serif+JP:wght@500;700;900"], zh: ["Noto+Sans+SC:wght@500;600;700;850", "Noto+Serif+SC:wght@500;700;900"], tc: ["Noto+Sans+TC:wght@500;600;700;850", "Noto+Serif+TC:wght@500;700;900"] };
+  let SANS = "", SERIF = "";
+  function setCardFonts(lang) {
+    SANS = `"Pretendard Variable", Pretendard, ${CJK_SANS[lang] || ""}"Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif`;
+    SERIF = `"Noto Serif KR", ${CJK_SERIF[lang] || ""}"Nanum Myeongjo", "Apple SD Gothic Neo", serif`;
+  }
+  setCardFonts("ko");
+  const fontLinks = new Set();
+  function ensureFontLink(lang) {
+    if (!GOOGLE_FAMILIES[lang] || fontLinks.has(lang)) return;
+    fontLinks.add(lang);
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = `https://fonts.googleapis.com/css2?${GOOGLE_FAMILIES[lang].map((f) => `family=${f}`).join("&")}&display=swap`;
+    document.head.appendChild(link);
+  }
   const MAX_CHARS = 4;
   const MAX_FILE_BYTES = 30 * 1024 * 1024;
   const ACCEPTED_TYPES = ["image/png", "image/jpeg", "image/webp"];
@@ -55,7 +95,8 @@
     const c = newCharacter();
     return {
       v: 1,
-      title: "새로운 룩",
+      title: tr("doc.title"),
+      lang: uiLang,
       kicker: "GLAMOUR NOTE",
       credit: "",
       template: "lookbook",
@@ -75,6 +116,8 @@
     if (!PALETTE_BY_ID[doc.palette]) doc.palette = { ink: "black", midnight: "black", ember: "black", paper: "stone" }[doc.palette] || base.palette;
     if (!["lookbook", "magazine", "studio"].includes(doc.template)) doc.template = base.template;
     if (!["serif", "sans"].includes(doc.font)) doc.font = base.font;
+    // Saved cards from before language support were Korean.
+    if (!LANG_IDS.includes(raw.lang)) doc.lang = Array.isArray(raw.characters) ? "ko" : base.lang;
     const chars = Array.isArray(doc.characters) ? doc.characters.slice(0, MAX_CHARS) : [];
     doc.characters = chars.length ? chars.map((c) => {
       const n = { ...newCharacter(), ...c };
@@ -85,7 +128,9 @@
       for (const s of SLOTS) {
         const g = n.gear?.[s.key];
         if (g && typeof g.name === "string" && g.name.trim()) {
-          gear[s.key] = { name: g.name.slice(0, 80), id: g.id || "", icon: typeof g.icon === "string" && /^https:\/\//.test(g.icon) ? g.icon : "", dyes: [String(g.dyes?.[0] || "").slice(0, 24), String(g.dyes?.[1] || "").slice(0, 24)] };
+          const names = {};
+          if (g.names && typeof g.names === "object") for (const l of LANG_IDS) if (typeof g.names[l] === "string" && g.names[l].trim()) names[l] = g.names[l].slice(0, 80);
+          gear[s.key] = { name: g.name.slice(0, 80), names, id: g.id || "", icon: typeof g.icon === "string" && /^https:\/\//.test(g.icon) ? g.icon : "", dyes: [String(g.dyes?.[0] || "").slice(0, 24), String(g.dyes?.[1] || "").slice(0, 24)] };
         }
       }
       n.gear = gear;
@@ -217,7 +262,7 @@
   function setSave(state) {
     const el = $("saveState");
     el.dataset.state = state;
-    el.textContent = state === "saving" ? "저장 중" : state === "error" ? "저장 실패" : "저장됨";
+    el.textContent = tr(state === "saving" ? "save.saving" : state === "error" ? "save.error" : "save.saved");
   }
   const saveNow = async () => {
     try {
@@ -243,8 +288,11 @@
       if (c.cutout && !images.has(c.cutout)) { c.cutout = null; c.useCutout = false; }
     }
     cleanupOrphans();
+    applyStaticI18n();
     syncUI();
     fitView();
+    ensureFonts(doc);
+    enrichGearNames();
     document.fonts?.ready.then(() => requestRender());
     document.fonts?.addEventListener?.("loadingdone", () => requestRender());
   }
@@ -265,15 +313,20 @@
     for (const c of d.characters) {
       parts.push(c.name);
       for (const s of SLOTS) {
-        parts.push(s.label);
+        parts.push(I18N.slotLabel(d.lang, s.key));
         const g = c.gear[s.key];
-        if (g) parts.push(g.name, ...g.dyes);
+        if (g) parts.push(itemName(g, d.lang), ...g.dyes);
       }
     }
-    parts.push("캐릭터 사진 추가 클릭하거나 이미지를 끌어다 놓기 장비를 등록하면 여기에 표시됩니다");
+    parts.push(tr("card.addPhoto", { n: "0123456789" }), tr("card.dropHint"), tr("card.gearHint"));
     return parts.join(" ");
   }
+  let fontLang = "";
   function ensureFonts(d) {
+    ensureFontLink(d.lang);
+    ensureFontLink(uiLang);
+    setCardFonts(d.lang);
+    if (fontLang !== d.lang) { fontLang = d.lang; loadedGlyphs.clear(); }
     if (!document.fonts?.load) return fontLoad;
     const fresh = [...new Set(cardText(d))].filter((ch) => ch.trim() && !loadedGlyphs.has(ch));
     if (!fresh.length) return fontLoad;
@@ -398,15 +451,21 @@
     ctx.textBaseline = "middle";
     track(ctx, 0);
     ctx.font = font(unit * 0.75, 650);
-    ctx.fillText(`캐릭터 ${pad2(index + 1)} 사진 추가`, cx, cy + unit * 1.2);
+    ctx.fillText(tr("card.addPhoto", { n: pad2(index + 1) }), cx, cy + unit * 1.2);
     ctx.font = font(unit * 0.55, 500);
     ctx.globalAlpha = 0.75;
-    ctx.fillText("클릭하거나 이미지를 끌어다 놓기", cx, cy + unit * 2.2);
+    ctx.fillText(tr("card.dropHint"), cx, cy + unit * 2.2);
     ctx.restore();
   }
 
-  function gearEntries(c) {
-    return SLOTS.filter((s) => c.gear[s.key]?.name).map((s) => ({ slot: s, item: c.gear[s.key] }));
+  // Entries in the card's language: the label and name drawn on the card.
+  let renderLang = "ko";
+  function gearEntries(c, lang = renderLang) {
+    return SLOTS.filter((s) => c.gear[s.key]?.name).map((s) => ({
+      slot: s,
+      label: I18N.slotLabel(lang, s.key),
+      item: { ...c.gear[s.key], name: itemName(c.gear[s.key], lang) },
+    }));
   }
 
   // Gear list layout. Shrinks uniformly to fit the box; never overflows.
@@ -476,7 +535,7 @@
         lx += measure(ctx, num) + m.label * 0.7;
       }
       ctx.fillStyle = o.labelColor || o.muted;
-      const slotText = e.slot.label;
+      const slotText = e.label;
       ctx.fillText(slotText, lx, ty + m.label);
       lx += measure(ctx, slotText);
       const dyes = doc.showDyes ? e.item.dyes.filter(Boolean) : [];
@@ -549,7 +608,7 @@
 
   function emptyGearHint(ctx, box, size, color, preview, align = "left") {
     if (!preview) return;
-    drawSmall(ctx, "장비를 등록하면 여기에 표시됩니다", align === "center" ? box.x + box.w / 2 : box.x, box.y, size, color, align);
+    drawSmall(ctx, tr("card.gearHint"), align === "center" ? box.x + box.w / 2 : box.x, box.y, size, color, align);
   }
 
   function copyright(ctx, W, H, P, color) {
@@ -700,7 +759,7 @@
         const used = drawGear(ctx, d, ent, { x: P, y: bottom - H * 0.27, w: W - P * 2, h: H * 0.27 }, { cols, base: M * 0.024, color: fg, muted, accent, anchor: "bottom" });
         bottom -= used + M * 0.055;
       } else if (d.showGear && preview) {
-        drawSmall(ctx, "장비를 등록하면 여기에 표시됩니다", P, bottom - M * 0.02, M * 0.018, muted);
+        drawSmall(ctx, tr("card.gearHint"), P, bottom - M * 0.02, M * 0.018, muted);
         bottom -= M * 0.06;
       }
       const t = fitTitle(ctx, d.title, (W - P * 2) * (landscape ? 0.6 : 0.9), M * 0.11, M * 0.05, 2, wt, fam);
@@ -815,6 +874,8 @@
   function renderCard(ctx, d, { scale = 1, preview = false } = {}) {
     const { w: W, h: H } = FORMATS[d.format];
     const pal = PALETTE_BY_ID[d.palette];
+    setCardFonts(d.lang);
+    renderLang = d.lang;
     ctx.save();
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.imageSmoothingEnabled = true;
@@ -857,7 +918,7 @@
     const pw = Math.min(W, Math.round(cssW * dpr)), ph = Math.min(H, Math.round(cssH * dpr));
     if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
     $("zoomFitBtn").textContent = view.zoom === "fit" ? `${Math.round(view.scale * 100)}%` : `${Math.round(view.scale * 100)}%`;
-    $("zoomFitBtn").title = "화면에 맞추기 (Shift+1)";
+    $("zoomFitBtn").title = tr("zoom.fitTitle");
     drawPreview();
   }
   function drawPreview() {
@@ -993,7 +1054,7 @@
     dragDepth = 0;
     $("dropHint").hidden = true;
     const files = [...ev.dataTransfer.files].filter((f) => ACCEPTED_TYPES.includes(f.type));
-    if (!files.length) { toast("PNG, JPG, WebP 이미지만 사용할 수 있습니다.", "error"); return; }
+    if (!files.length) { toast(tr("toast.imageType"), "error"); return; }
     let target = null;
     if (ev.target === canvas) target = cellAt(toCard(ev))?.id || null;
     importFiles(files, target);
@@ -1032,13 +1093,13 @@
       else if (doc.characters.length + (assignments.length - doc.characters.filter((c) => assignments.includes(c.id)).length) < MAX_CHARS) assignments.push("new");
       else break;
     }
-    if (assignments.length < queue.length) toast(`캐릭터는 최대 ${MAX_CHARS}명까지 넣을 수 있어 ${queue.length - assignments.length}장은 제외했습니다.`);
+    if (assignments.length < queue.length) toast(tr("toast.tooMany", { max: MAX_CHARS, n: queue.length - assignments.length }));
     const loaded = [];
     for (let i = 0; i < assignments.length; i += 1) {
       const f = queue[i];
-      if (f.size > MAX_FILE_BYTES) { toast("30MB 이하 이미지를 사용해 주세요.", "error"); continue; }
+      if (f.size > MAX_FILE_BYTES) { toast(tr("toast.tooBig"), "error"); continue; }
       try { loaded.push({ target: assignments[i], id: await addImage(f) }); }
-      catch { toast("이미지를 읽지 못했습니다. 다른 파일로 시도해 주세요.", "error"); }
+      catch { toast(tr("toast.readFail"), "error"); }
     }
     if (!loaded.length) return;
     let last = null;
@@ -1098,11 +1159,11 @@
         if (!k || k.image !== imageAtStart) return;
         k.cutout = id; k.useCutout = true; k.zoom = 1; k.ox = 0; k.oy = 0;
       });
-      toast("배경을 제거했습니다. 스튜디오 템플릿에서 가장 잘 어울립니다.");
+      toast(tr("cutout.done"));
       syncSteps();
     } catch (err) {
       console.error(err);
-      cutoutErrors.set(charId, "배경 제거에 실패했습니다. 네트워크 연결을 확인하고 다시 시도해 주세요.");
+      cutoutErrors.set(charId, "cutout.failed");
     } finally {
       cutoutJobs.delete(charId);
       syncPhotoControls();
@@ -1119,7 +1180,7 @@
     await document.fonts?.ready;
     renderCard(octx, doc, { scale: 1, preview: false });
     const blob = await new Promise((r) => off.toBlob(r, "image/png"));
-    if (!blob) { toast("이미지를 만들지 못했습니다.", "error"); return; }
+    if (!blob) { toast(tr("toast.renderFail"), "error"); return; }
     const name = (doc.title || "glamour").replace(/[\\/:*?"<>|]+/g, "").trim().slice(0, 40) || "glamour";
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1130,27 +1191,27 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     exportedOnce = true;
     syncSteps();
-    toast(`PNG 저장 완료 · ${W} × ${H}`);
+    toast(tr("toast.saved", { size: `${W} × ${H}` }));
   }
   function gearText() {
     const out = [];
     if (doc.title) out.push(`【${doc.title}】`);
     doc.characters.forEach((c, i) => {
-      const ent = gearEntries(c);
+      const ent = gearEntries(c, doc.lang);
       if (!ent.length) return;
-      if (doc.characters.length > 1) out.push("", `■ ${c.name || `캐릭터 ${pad2(i + 1)}`}`);
+      if (doc.characters.length > 1) out.push("", `■ ${c.name || I18N.t(doc.lang, "char.n", { n: pad2(i + 1) })}`);
       for (const e of ent) {
         const dyes = e.item.dyes.filter(Boolean);
-        out.push(`${e.slot.label}: ${e.item.name}${dyes.length ? ` (${dyes.join(" / ")})` : ""}`);
+        out.push(`${e.label}: ${e.item.name}${dyes.length ? ` (${dyes.join(" / ")})` : ""}`);
       }
     });
     return out.join("\n").trim();
   }
   async function copyGear() {
     const text = gearText();
-    if (!doc.characters.some((c) => gearEntries(c).length)) { toast("등록된 장비가 없습니다.", "error"); return; }
-    try { await navigator.clipboard.writeText(text); toast("장비 목록을 클립보드에 복사했습니다."); }
-    catch { toast("클립보드에 접근할 수 없습니다.", "error"); }
+    if (!doc.characters.some((c) => gearEntries(c).length)) { toast(tr("toast.noGear"), "error"); return; }
+    try { await navigator.clipboard.writeText(text); toast(tr("toast.copied")); }
+    catch { toast(tr("toast.noClipboard"), "error"); }
   }
 
   // ---------------------------------------------------------------- UI sync
@@ -1163,28 +1224,28 @@
     requestRender();
   }
   function syncDocTitle() {
-    $("docTitle").textContent = doc.title || "제목 없음";
-    document.title = `${doc.title || "제목 없음"} · 투영세트 Studio`;
+    $("docTitle").textContent = doc.title || tr("untitled");
+    document.title = `${doc.title || tr("untitled")} · ${tr("page.title")}`;
   }
   function thumbStyle(c) {
     const im = c.image && images.get(c.useCutout && c.cutout ? c.cutout : c.image);
     return im ? `background-image:url("${im.url}")` : "";
   }
-  function charLabel(c, i) { return c.name || `캐릭터 ${pad2(i + 1)}`; }
+  function charLabel(c, i) { return c.name || tr("char.n", { n: pad2(i + 1) }); }
 
   function syncLayers() {
     const list = $("layers");
     const items = [
       `<button class="layer" role="option" type="button" data-select="card" aria-selected="${selection === "card"}">
         <span class="layer-thumb"><svg><use href="#i-frame"/></svg></span>
-        <span class="layer-text"><span class="layer-name">카드</span><span class="layer-meta">${{ lookbook: "룩북", magazine: "매거진", studio: "스튜디오" }[doc.template]} · ${{ portrait: "4:5", square: "1:1", landscape: "16:9" }[doc.format]}</span></span>
+        <span class="layer-text"><span class="layer-name">${tr("layer.card")}</span><span class="layer-meta">${tr(`tpl.${doc.template}`)} · ${{ portrait: "4:5", square: "1:1", landscape: "16:9" }[doc.format]}</span></span>
       </button>`,
-      `<div class="layer-group">캐릭터</div>`,
+      `<div class="layer-group">${tr("layer.characters")}</div>`,
       ...doc.characters.map((c, i) => {
         const n = gearEntries(c).length;
         return `<button class="layer" role="option" type="button" data-select="${c.id}" aria-selected="${selection === c.id}">
           <span class="layer-thumb" style='${thumbStyle(c)}'>${c.image ? "" : '<svg><use href="#i-user"/></svg>'}</span>
-          <span class="layer-text"><span class="layer-name">${esc(charLabel(c, i))}</span><span class="layer-meta">${c.image ? (c.useCutout && c.cutout ? "배경 제거" : "사진") : "사진 없음"} · 장비 ${n}</span></span>
+          <span class="layer-text"><span class="layer-name">${esc(charLabel(c, i))}</span><span class="layer-meta">${tr(c.image ? (c.useCutout && c.cutout ? "layer.cutout" : "layer.photo") : "layer.noPhoto")} · ${tr("gear")} ${n}</span></span>
         </button>`;
       }),
     ];
@@ -1193,7 +1254,7 @@
     $("charCount").textContent = `${doc.characters.length}/${MAX_CHARS}`;
     // compact chips (tablet / mobile)
     $("charChips").innerHTML = doc.characters.map((c, i) => `<button class="chip" type="button" data-select="${c.id}" aria-selected="${selection === c.id && activeTab === "char"}"><span class="layer-thumb" style='${thumbStyle(c)}'>${c.image ? "" : '<svg><use href="#i-user"/></svg>'}</span>${esc(charLabel(c, i))}</button>`).join("")
-      + (doc.characters.length < MAX_CHARS ? `<button class="chip add" type="button" data-add-char aria-label="캐릭터 추가"><svg><use href="#i-plus"/></svg></button>` : "");
+      + (doc.characters.length < MAX_CHARS ? `<button class="chip add" type="button" data-add-char aria-label="${tr("char.add")}"><svg><use href="#i-plus"/></svg></button>` : "");
   }
 
   function setChecked(container, attr, value) {
@@ -1211,11 +1272,12 @@
     setValue($("creditInput"), doc.credit);
     $("showGear").checked = doc.showGear;
     $("showDyes").checked = doc.showDyes;
+    if ($("itemLang").value !== doc.lang) $("itemLang").value = doc.lang;
     const { w, h } = FORMATS[doc.format];
     const hasPhoto = doc.characters.some((c) => c.image);
     const png = $("exportMenu").querySelector('[data-action="png"]');
     png.disabled = !hasPhoto;
-    $("exportSize").textContent = hasPhoto ? `${w} × ${h} px` : "사진을 먼저 추가하세요";
+    $("exportSize").textContent = hasPhoto ? `${w} × ${h} px` : tr("export.needPhoto");
   }
 
   function syncPhotoControls() {
@@ -1234,15 +1296,15 @@
     const busy = job !== undefined;
     $("cutoutBtn").disabled = busy;
     $("cutoutBtn").hidden = Boolean(c.cutout) && !busy;
-    $("cutoutLabel").textContent = busy ? (job >= 0 ? `배경 제거 중 · ${Math.round(job)}%` : "배경 제거 중…") : "배경 제거";
+    $("cutoutLabel").textContent = busy ? (job >= 0 ? tr("cutout.busyPct", { n: Math.round(job) }) : tr("cutout.busy")) : tr("cutout");
     $("cutoutProgress").hidden = !busy;
     $("cutoutProgress").classList.toggle("indeterminate", busy && job < 0);
     $("cutoutBar").style.width = busy && job >= 0 ? `${job}%` : "";
     $("cutoutSeg").hidden = !c.cutout || busy;
     const err = cutoutErrors.get(c.id);
     $("cutoutError").hidden = !err || busy;
-    $("cutoutError").textContent = err || "";
-    if (err && !busy) $("cutoutLabel").textContent = "다시 시도";
+    $("cutoutError").textContent = err ? tr(err) : "";
+    if (err && !busy) $("cutoutLabel").textContent = tr("cutout.retry");
     setChecked($("cutoutSeg"), "cutout", c.useCutout ? 1 : 0);
     const z = Math.round(c.zoom * 100);
     const range = $("photoZoom");
@@ -1255,7 +1317,7 @@
     const i = doc.characters.findIndex((c) => c.id === selection);
     const c = doc.characters[i];
     if (!c) return;
-    $("charHeading").textContent = `캐릭터 ${pad2(i + 1)}`;
+    $("charHeading").textContent = tr("char.n", { n: pad2(i + 1) });
     $("removeCharBtn").disabled = doc.characters.length <= 1 && !c.image && !gearEntries(c).length && !c.name;
     setValue($("charName"), c.name);
     syncPhotoControls();
@@ -1271,25 +1333,28 @@
     const focusPos = focusKey ? focused.selectionStart : null;
     ul.innerHTML = SLOTS.map((s) => {
       const g = c.gear[s.key];
+      const label = esc(slotName(s.key));
       if (!g) {
         return `<li class="slot is-empty" data-slot="${s.key}">
-          <button class="slot-empty-btn" type="button" data-scope="${s.key}" aria-label="${s.label} 아이템 검색">
+          <button class="slot-empty-btn" type="button" data-scope="${s.key}" aria-label="${esc(tr("slot.searchAria", { slot: slotName(s.key) }))}">
             <span class="slot-icon"><svg><use href="#i-slot-${s.key}"/></svg></span>
-            <span class="slot-empty-label">${s.label}</span>
-            <span class="slot-empty-add"><svg><use href="#i-plus"/></svg>추가</span>
+            <span class="slot-empty-label">${label}</span>
+            <span class="slot-empty-add"><svg><use href="#i-plus"/></svg>${esc(tr("slot.add"))}</span>
           </button>
         </li>`;
       }
+      const shown = itemName(g, doc.lang);
+      const fallback = nameFallback(g, doc.lang);
       return `<li class="slot is-filled" data-slot="${s.key}">
         <span class="slot-icon">${g.icon ? `<img src="${esc(g.icon)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<svg><use href="#i-slot-${s.key}"/></svg>`}</span>
-        <span class="slot-main"><span class="slot-label">${s.label}</span><span class="slot-name" title="${esc(g.name)}">${esc(g.name)}</span></span>
+        <span class="slot-main"><span class="slot-label">${label}</span><span class="slot-name" title="${esc(shown)}">${esc(shown)}</span>${fallback ? `<span class="slot-note">${esc(tr(fallback))}</span>` : ""}</span>
         <span class="slot-actions">
-          <button class="icon-btn sm" type="button" data-scope="${s.key}" aria-label="${s.label} 변경" title="변경"><svg><use href="#i-search"/></svg></button>
-          <button class="icon-btn sm danger" type="button" data-clear="${s.key}" aria-label="${s.label} 비우기" title="비우기"><svg><use href="#i-x"/></svg></button>
+          <button class="icon-btn sm" type="button" data-scope="${s.key}" aria-label="${label} · ${esc(tr("slot.change"))}" title="${esc(tr("slot.change"))}"><svg><use href="#i-search"/></svg></button>
+          <button class="icon-btn sm danger" type="button" data-clear="${s.key}" aria-label="${label} · ${esc(tr("slot.clear"))}" title="${esc(tr("slot.clear"))}"><svg><use href="#i-x"/></svg></button>
         </span>
         <span class="slot-dyes">
-          <label class="dye"><input class="input" data-slot="${s.key}" data-dye="0" maxlength="24" placeholder="염료 1" value="${esc(g.dyes[0])}" aria-label="${s.label} 염료 1" /></label>
-          <label class="dye"><input class="input" data-slot="${s.key}" data-dye="1" maxlength="24" placeholder="염료 2" value="${esc(g.dyes[1])}" aria-label="${s.label} 염료 2" /></label>
+          <label class="dye"><input class="input" data-slot="${s.key}" data-dye="0" maxlength="24" placeholder="${esc(tr("slot.dye", { n: 1 }))}" value="${esc(g.dyes[0])}" aria-label="${label} · ${esc(tr("slot.dye", { n: 1 }))}" /></label>
+          <label class="dye"><input class="input" data-slot="${s.key}" data-dye="1" maxlength="24" placeholder="${esc(tr("slot.dye", { n: 2 }))}" value="${esc(g.dyes[1])}" aria-label="${label} · ${esc(tr("slot.dye", { n: 2 }))}" /></label>
         </span>
       </li>`;
     }).join("");
@@ -1332,7 +1397,7 @@
     document.documentElement.dataset.editorTheme = theme;
     const dark = theme === "dark";
     $("themeBtn").innerHTML = `<svg><use href="#i-${dark ? "sun" : "moon"}"/></svg>`;
-    $("themeBtn").setAttribute("aria-label", dark ? "밝은 화면으로 전환" : "어두운 화면으로 전환");
+    $("themeBtn").setAttribute("aria-label", tr(dark ? "theme.toLight" : "theme.toDark"));
     document.querySelector('meta[name="theme-color"]').content = dark ? "#25282a" : "#ffffff";
   }
   $("themeBtn").addEventListener("click", () => {
@@ -1342,9 +1407,72 @@
   });
   applyTheme(document.documentElement.dataset.editorTheme === "dark" ? "dark" : "light");
 
-  // ---------------------------------------------------------------- UI events
-  // swatches
-  $("swatches").innerHTML = PALETTES.map((p) => `<button class="tone" type="button" role="radio" data-palette="${p.id}"><span class="tone-chip" style="background:${p.bg}"></span>${p.name}</button>`).join("");
+  // ---------------------------------------------------------------- language
+  // Static chrome carries data-i18n keys; dynamic parts re-render in syncUI.
+  function applyStaticI18n() {
+    const meta = I18N.LANGS.find((l) => l.id === uiLang);
+    document.documentElement.lang = meta?.html || uiLang;
+    document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = tr(el.dataset.i18n); });
+    document.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", tr(el.dataset.i18nAria) + (el.dataset.suffix || "")); });
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = tr(el.dataset.i18nTitle) + (el.dataset.suffix || ""); });
+    document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = tr(el.dataset.i18nPh); });
+    $("zoomFitBtn").title = tr("zoom.fitTitle");
+    $("swatches").innerHTML = PALETTES.map((p) => `<button class="tone" type="button" role="radio" data-palette="${p.id}"><span class="tone-chip" style="background:${p.bg}"></span>${esc(tr(`tone.${p.id}`))}</button>`).join("");
+    const options = I18N.LANGS.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("");
+    $("uiLang").innerHTML = options;
+    $("uiLang").value = uiLang;
+    $("itemLang").innerHTML = options;
+    $("itemLang").value = doc.lang;
+    applyTheme(document.documentElement.dataset.editorTheme === "dark" ? "dark" : "light");
+    setScope(scope);
+    setSave($("saveState").dataset.state || "saved");
+    ensureFontLink(uiLang);
+  }
+  $("uiLang").addEventListener("change", (ev) => {
+    if (!LANG_IDS.includes(ev.target.value)) return;
+    uiLang = ev.target.value;
+    try { localStorage.setItem("studio-lang", uiLang); } catch { /* private mode */ }
+    applyStaticI18n();
+    closeResults();
+    syncUI();
+    ensureFonts(doc);
+    requestRender();
+  });
+  $("itemLang").addEventListener("change", (ev) => {
+    if (!LANG_IDS.includes(ev.target.value)) return;
+    change((d) => { d.lang = ev.target.value; });
+    enrichGearNames();
+  });
+
+  // Gear saved before multilingual search, or typed by hand, may lack the
+  // card language. Items with an ID are looked up once to fill the names.
+  const enrichTried = new Set();
+  async function enrichGearNames() {
+    const lang = doc.lang;
+    const jobs = [];
+    for (const c of doc.characters) {
+      for (const s of SLOTS) {
+        const g = c.gear[s.key];
+        if (!g?.id || g.names?.[lang] || enrichTried.has(`${g.id}:${lang}`)) continue;
+        enrichTried.add(`${g.id}:${lang}`);
+        jobs.push(fetchSlot(String(g.id), s.key, undefined).then((rows) => ({ c, key: s.key, id: g.id, row: rows.find((r) => String(r.id) === String(g.id)) })).catch(() => null));
+      }
+    }
+    if (!jobs.length) return;
+    const found = (await Promise.all(jobs)).filter((j) => j?.row?.names);
+    if (!found.length) return;
+    for (const { c, key, id, row } of found) {
+      const g = c.gear[key];
+      if (!g || String(g.id) !== String(id)) continue;
+      const names = { ...(g.names || {}) };
+      for (const l of LANG_IDS) if (typeof row.names[l] === "string" && row.names[l]) names[l] = row.names[l];
+      g.names = names;
+    }
+    queueSave();
+    ensureFonts(doc);
+    syncUI();
+    requestRender();
+  }
 
   function onLayerClick(ev) {
     const add = ev.target.closest("[data-add-char]");
@@ -1417,7 +1545,7 @@
       change((d) => { d.characters.splice(i, 1); });
       select(doc.characters[Math.max(0, i - 1)].id, "char");
     }
-    toast("캐릭터를 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.");
+    toast(tr("toast.charRemoved"));
   });
   $("photoPick").addEventListener("click", () => pickFile(selection));
   $("photoReplace").addEventListener("click", () => pickFile(selection));
@@ -1476,8 +1604,8 @@
   function setScope(key) {
     scope = SLOT_BY_KEY[key] ? key : "";
     $("searchScope").hidden = !scope;
-    $("searchScopeLabel").textContent = scope ? SLOT_BY_KEY[scope].label : "";
-    $("searchInput").placeholder = scope ? `${SLOT_BY_KEY[scope].label} 아이템 검색` : "아이템 이름으로 검색";
+    $("searchScopeLabel").textContent = scope ? slotName(scope) : "";
+    $("searchInput").placeholder = scope ? tr("search.phSlot", { slot: slotName(scope) }) : tr("search.ph");
   }
   $("searchScopeClear").addEventListener("click", () => { setScope(""); $("searchInput").focus(); runSearch(); });
   function closeResults() {
@@ -1497,25 +1625,32 @@
     if (!q || i < 0) return esc(name);
     return `${esc(name.slice(0, i))}<mark>${esc(name.slice(i, i + q.length))}</mark>${esc(name.slice(i + q.length))}`;
   }
+  // Item level, plus the card-language name when it differs from the UI.
+  function resultMeta(r) {
+    const parts = [];
+    if (r.itemLevel) parts.push(tr("search.ilvl", { n: r.itemLevel }));
+    if (doc.lang !== uiLang) parts.push(itemName(r, doc.lang));
+    return parts.join(" · ");
+  }
   function renderResults(q) {
     if (!results.length) {
-      const opts = SLOTS.map((s) => `<option value="${s.key}" ${s.key === scope ? "selected" : ""}>${s.label}</option>`).join("");
-      openResults(`<div class="results-empty"><span>‘${esc(q)}’ 검색 결과가 없습니다.</span>
-        <div class="manual"><select id="manualSlot" aria-label="직접 추가할 부위">${opts}</select><button class="btn btn-secondary sm" type="button" data-manual>직접 입력으로 추가</button></div></div>`);
+      const opts = SLOTS.map((s) => `<option value="${s.key}" ${s.key === scope ? "selected" : ""}>${esc(slotName(s.key))}</option>`).join("");
+      openResults(`<div class="results-empty"><span>${esc(tr("search.none", { q }))}</span>
+        <div class="manual"><select id="manualSlot" aria-label="${esc(tr("search.manualSlot"))}">${opts}</select><button class="btn btn-secondary sm" type="button" data-manual>${esc(tr("search.manual"))}</button></div></div>`);
       return;
     }
     openResults(results.map((r, i) => `<button class="result" type="button" role="option" id="res-${i}" data-index="${i}" aria-selected="${i === activeIndex}">
         <span class="result-icon" data-icon-slot="${r.slot}">${r.iconUrl ? `<img src="${esc(r.iconUrl)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<svg><use href="#i-slot-${r.slot}"/></svg>`}</span>
-        <span class="result-text"><span class="result-name">${highlight(r.names?.ko || "", q)}</span><span class="result-meta">${r.itemLevel ? `아이템 레벨 ${r.itemLevel}` : ""}</span></span>
-        <span class="result-slot">${SLOT_BY_KEY[r.slot]?.label || ""}</span>
+        <span class="result-text"><span class="result-name">${highlight(itemName(r, uiLang), q)}</span><span class="result-meta">${esc(resultMeta(r))}</span></span>
+        <span class="result-slot">${esc(slotName(r.slot))}</span>
       </button>`).join("")
-      + `<div class="results-empty" style="padding:8px 10px"><div class="manual"><span style="flex:1">찾는 아이템이 없나요?</span><button class="btn btn-ghost sm" type="button" data-manual-open>직접 입력</button></div></div>`);
+      + `<div class="results-empty" style="padding:8px 10px"><div class="manual"><span style="flex:1">${esc(tr("search.missing"))}</span><button class="btn btn-ghost sm" type="button" data-manual-open>${esc(tr("search.manualOpen"))}</button></div></div>`);
   }
   // The deployed search API is backed by one index file per slot; an
   // all-slot query would make it load every file at once and time out.
   // So "all slots" is ten slot-scoped requests merged here.
   async function fetchSlot(q, slot, signal) {
-    const url = `/api/items/search?q=${encodeURIComponent(q)}&language=ko&slot=${slot}`;
+    const url = `/api/items/search?q=${encodeURIComponent(q)}&language=${uiLang}&slot=${slot}`;
     for (let attempt = 0; ; attempt += 1) {
       const res = await fetch(url, { signal });
       if (res.ok) return (await res.json()).results || [];
@@ -1531,7 +1666,7 @@
     if (!ok.length) throw settled[0].reason;
     const needle = q.toLowerCase();
     const rank = (r) => {
-      const n = (r.names?.ko || "").toLowerCase();
+      const n = itemName(r, uiLang).toLowerCase();
       return n === needle ? 0 : n.startsWith(needle) ? 1 : 2;
     };
     return ok.flatMap((r) => r.value.map((item, i) => ({ item, i })))
@@ -1542,12 +1677,12 @@
   const runSearch = debounce(async () => {
     const q = $("searchInput").value.trim();
     if (!q) { closeResults(); return; }
-    if (q.length < 2 && !/^\d+$/.test(q)) { openResults(`<div class="results-status">두 글자 이상 입력하세요.</div>`); return; }
-    const key = `${scope}:${q}`;
+    if (q.length < 2 && !/^\d+$/.test(q)) { openResults(`<div class="results-status">${esc(tr("search.min"))}</div>`); return; }
+    const key = `${uiLang}:${scope}:${q}`;
     const seq = ++searchSeq;
     let data = searchCache.get(key);
     if (!data) {
-      openResults(`<div class="results-status">검색 중…</div>`);
+      openResults(`<div class="results-status">${esc(tr("search.busy"))}</div>`);
       searchCtrl?.abort();
       searchCtrl = new AbortController();
       try {
@@ -1557,13 +1692,13 @@
         if (err.name === "AbortError") return;
         if (seq === searchSeq) {
           results = [];
-          openResults(`<div class="results-empty"><span>검색 서버에 연결하지 못했습니다.</span><div class="manual"><button class="btn btn-secondary sm" type="button" data-manual-open>직접 입력</button></div></div>`);
+          openResults(`<div class="results-empty"><span>${esc(tr("search.offline"))}</span><div class="manual"><button class="btn btn-secondary sm" type="button" data-manual-open>${esc(tr("search.manualOpen"))}</button></div></div>`);
         }
         return;
       }
     }
     if (seq !== searchSeq) return;
-    results = data.filter((r) => SLOT_BY_KEY[r.slot] && r.names?.ko).slice(0, 30);
+    results = data.filter((r) => SLOT_BY_KEY[r.slot] && itemName(r, uiLang)).slice(0, 30);
     activeIndex = results.length ? 0 : -1;
     renderResults(q);
     syncActive();
@@ -1577,7 +1712,7 @@
     const c = charById(selection);
     if (!c) return;
     const prev = c.gear[slot];
-    change(() => { c.gear[slot] = { name: item.name, id: item.id || "", icon: item.icon || "", dyes: prev?.dyes || ["", ""] }; });
+    change(() => { c.gear[slot] = { name: item.name, names: item.names || {}, id: item.id || "", icon: item.icon || "", dyes: prev?.dyes || ["", ""] }; });
     $("searchInput").value = "";
     setScope("");
     closeResults();
@@ -1588,7 +1723,9 @@
   function choose(i) {
     const r = results[i];
     if (!r) return;
-    applyItem(r.slot, { name: r.names.ko, id: r.id, icon: r.iconUrl || "" });
+    const names = {};
+    for (const l of LANG_IDS) if (typeof r.names?.[l] === "string" && r.names[l]) names[l] = r.names[l];
+    applyItem(r.slot, { name: itemName(r, uiLang), names, id: r.id, icon: r.iconUrl || "" });
   }
   $("searchInput").addEventListener("input", runSearch);
   $("searchInput").addEventListener("focus", () => { if ($("searchInput").value.trim()) runSearch(); });
@@ -1649,7 +1786,7 @@
     if (b.dataset.action === "png") exportPng();
     if (b.dataset.action === "copy-gear") copyGear();
     if (b.dataset.action === "reset") {
-      if (!confirm("현재 카드를 비우고 새로 시작할까요? (Ctrl+Z로 되돌릴 수 있습니다)")) return;
+      if (!confirm(tr("confirm.reset"))) return;
       change((d) => { const fresh = defaultDoc(); Object.keys(d).forEach((k) => delete d[k]); Object.assign(d, fresh); });
       select(doc.characters[0].id, "card");
       fitView();
@@ -1664,7 +1801,7 @@
     if (mod && ev.key.toLowerCase() === "y" && !inField) { ev.preventDefault(); redo(); return; }
     if (mod && ev.key.toLowerCase() === "e") {
       ev.preventDefault();
-      if (doc.characters.some((c) => c.image)) exportPng(); else toast("사진을 먼저 추가하세요.", "error");
+      if (doc.characters.some((c) => c.image)) exportPng(); else toast(tr("export.needPhoto"), "error");
       return;
     }
     if (inField) return;
