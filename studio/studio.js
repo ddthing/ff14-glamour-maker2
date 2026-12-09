@@ -25,13 +25,11 @@
     square: { w: 2160, h: 2160 },
     landscape: { w: 2400, h: 1350 },
   };
+  // Card tones follow the series Neutral rule: no hue, one ink colour.
   const PALETTES = [
-    { id: "paper", name: "페이퍼", bg: "#eeeae1", surface: "#e0dace", fg: "#1a1917", muted: "rgba(26,25,23,0.55)", line: "rgba(26,25,23,0.18)", accent: "#8b6a3e", hi: "#e2c08e", glow: "#f8f5ef" },
-    { id: "ink", name: "잉크", bg: "#0f0f11", surface: "#1c1c20", fg: "#f3efe6", muted: "rgba(243,239,230,0.56)", line: "rgba(243,239,230,0.18)", accent: "#c8a56a", hi: "#d9b77c", glow: "#2a282e" },
-    { id: "midnight", name: "미드나잇", bg: "#0e1525", surface: "#18223a", fg: "#e8edf7", muted: "rgba(232,237,247,0.56)", line: "rgba(232,237,247,0.18)", accent: "#8eb0ff", hi: "#9fbcff", glow: "#1f2f52" },
-    { id: "rose", name: "로즈", bg: "#f1e3e1", surface: "#e5d0cd", fg: "#2b1c1f", muted: "rgba(43,28,31,0.56)", line: "rgba(43,28,31,0.18)", accent: "#a5455d", hi: "#f2a7b8", glow: "#fbf2f0" },
-    { id: "sage", name: "세이지", bg: "#e2e7dd", surface: "#d1d9cb", fg: "#18211a", muted: "rgba(24,33,26,0.56)", line: "rgba(24,33,26,0.18)", accent: "#4a6845", hi: "#b4d1a9", glow: "#f1f4ee" },
-    { id: "ember", name: "엠버", bg: "#160d0c", surface: "#261614", fg: "#f6e8e3", muted: "rgba(246,232,227,0.56)", line: "rgba(246,232,227,0.18)", accent: "#e0694f", hi: "#f2907a", glow: "#331a16" },
+    { id: "white", name: "화이트", bg: "#ffffff", surface: "#f1f2f3", fg: "#141617", muted: "rgba(20,22,23,0.56)", line: "rgba(20,22,23,0.14)", accent: "rgba(20,22,23,0.78)", hi: "#ffffff", glow: "#ffffff" },
+    { id: "stone", name: "스톤", bg: "#f3f3f1", surface: "#e6e6e3", fg: "#141617", muted: "rgba(20,22,23,0.56)", line: "rgba(20,22,23,0.15)", accent: "rgba(20,22,23,0.78)", hi: "#ffffff", glow: "#fbfbfa" },
+    { id: "black", name: "블랙", bg: "#121314", surface: "#1d1e20", fg: "#f4f4f3", muted: "rgba(244,244,243,0.58)", line: "rgba(244,244,243,0.16)", accent: "rgba(244,244,243,0.82)", hi: "#ffffff", glow: "#232427" },
   ];
   const PALETTE_BY_ID = Object.fromEntries(PALETTES.map((p) => [p.id, p]));
   const SANS = '"Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif';
@@ -62,8 +60,8 @@
       credit: "",
       template: "lookbook",
       format: "portrait",
-      palette: "paper",
-      font: "serif",
+      palette: "white",
+      font: "sans",
       showGear: true,
       showDyes: true,
       characters: [c],
@@ -74,7 +72,7 @@
     if (!raw || typeof raw !== "object") return base;
     const doc = { ...base, ...raw };
     if (!FORMATS[doc.format]) doc.format = base.format;
-    if (!PALETTE_BY_ID[doc.palette]) doc.palette = base.palette;
+    if (!PALETTE_BY_ID[doc.palette]) doc.palette = { ink: "black", midnight: "black", ember: "black", paper: "stone" }[doc.palette] || base.palette;
     if (!["lookbook", "magazine", "studio"].includes(doc.template)) doc.template = base.template;
     if (!["serif", "sans"].includes(doc.font)) doc.font = base.font;
     const chars = Array.isArray(doc.characters) ? doc.characters.slice(0, MAX_CHARS) : [];
@@ -596,9 +594,7 @@
       const t = fitTitle(ctx, d.title, w, M * 0.1, M * 0.045, 2, wt, fam);
       y += drawTitleLines(ctx, t, x, y, pal.fg, fam, wt);
       if (d.credit) { drawSmall(ctx, d.credit, x, y + M * 0.01, M * 0.02, pal.muted); y += M * 0.04; }
-      y += M * 0.04;
-      ctx.fillStyle = pal.line; ctx.fillRect(x, y, w, Math.max(1.5, M * 0.0015));
-      y += M * 0.04;
+      y += M * 0.06;
       if (d.showGear) {
         const box = { x, y, w, h: H - P * 1.25 - y };
         const ent = gearEntries(c);
@@ -661,7 +657,7 @@
     const cells = [];
     const chars = d.characters;
     const N = chars.length;
-    const fg = "#ffffff", muted = "rgba(255,255,255,0.66)", accent = pal.hi;
+    const fg = "#ffffff", muted = "rgba(255,255,255,0.68)", accent = "rgba(255,255,255,0.86)";
     ctx.fillStyle = "#0b0b0d";
     ctx.fillRect(0, 0, W, H);
     const gap = N > 1 ? M * 0.006 : 0;
@@ -672,7 +668,7 @@
       if (c.useCutout && bmp(c.cutout)) {
         const g = ctx.createLinearGradient(0, 0, 0, H);
         g.addColorStop(0, pal.glow); g.addColorStop(1, pal.surface);
-        ctx.fillStyle = pal.id === "paper" || pal.id === "rose" || pal.id === "sage" ? "#2a2a2f" : g;
+        ctx.fillStyle = pal.id === "black" ? g : "#2a2b2d";
         ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       }
       if (!drawCharacter(ctx, c, rect) && preview) {
@@ -702,10 +698,7 @@
       if (ent.length) {
         const cols = landscape ? 3 : 2;
         const used = drawGear(ctx, d, ent, { x: P, y: bottom - H * 0.27, w: W - P * 2, h: H * 0.27 }, { cols, base: M * 0.024, color: fg, muted, accent, anchor: "bottom" });
-        bottom -= used + M * 0.04;
-        ctx.fillStyle = "rgba(255,255,255,0.3)";
-        ctx.fillRect(P, bottom, W - P * 2, Math.max(1.5, M * 0.0015));
-        bottom -= M * 0.035;
+        bottom -= used + M * 0.055;
       } else if (d.showGear && preview) {
         drawSmall(ctx, "장비를 등록하면 여기에 표시됩니다", P, bottom - M * 0.02, M * 0.018, muted);
         bottom -= M * 0.06;
@@ -875,20 +868,25 @@
     ensureFonts(doc);
     cells = renderCard(ctx, doc, { scale: s, preview: true });
     // selection / hover outlines, in screen pixels
-    const outline = (id, color, width) => {
+    const outline = (id, color, width, dashed = false) => {
       const c = cells.find((k) => k.id === id);
       if (!c) return;
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.strokeStyle = color;
-      ctx.lineWidth = width;
       const r = (v) => Math.round(v * s) + 0.5;
-      ctx.strokeRect(r(c.x), r(c.y), Math.round(c.w * s) - 1, Math.round(c.h * s) - 1);
+      const rect = [r(c.x), r(c.y), Math.round(c.w * s) - 1, Math.round(c.h * s) - 1];
+      ctx.lineWidth = width + 2 * (width / 2);
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.strokeRect(...rect);
+      if (dashed) ctx.setLineDash([4 * width, 3 * width]);
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.strokeRect(...rect);
       ctx.restore();
     };
     const dpr = canvas.width / parseFloat(canvas.style.width || canvas.width);
-    if (hoverId && hoverId !== selection) outline(hoverId, "rgba(91,124,250,0.6)", 1 * dpr);
-    if (selection !== "card" && doc.characters.length > 1) outline(selection, "#5b7cfa", 2 * dpr);
+    if (hoverId && hoverId !== selection) outline(hoverId, "rgba(20,22,23,0.55)", 1 * dpr, true);
+    if (selection !== "card" && doc.characters.length > 1) outline(selection, "#141617", 2 * dpr);
   }
 
   function toCard(ev) {
@@ -1058,6 +1056,7 @@
   // ---------------------------------------------------------------- background removal
   let bgApiPromise = null;
   const cutoutJobs = new Map(); // charId -> progress (0-100 or -1)
+  const cutoutErrors = new Map(); // charId -> message
   function loadBgApi() {
     if (window.TuyeongSetMaker2BackgroundRemoval) return Promise.resolve(window.TuyeongSetMaker2BackgroundRemoval);
     if (!bgApiPromise) {
@@ -1077,6 +1076,7 @@
     const source = images.get(c.image)?.blob;
     if (!source) return;
     cutoutJobs.set(charId, -1);
+    cutoutErrors.delete(charId);
     syncPhotoControls();
     try {
       const api = await loadBgApi();
@@ -1099,9 +1099,10 @@
         k.cutout = id; k.useCutout = true; k.zoom = 1; k.ox = 0; k.oy = 0;
       });
       toast("배경을 제거했습니다. 스튜디오 템플릿에서 가장 잘 어울립니다.");
+      syncSteps();
     } catch (err) {
       console.error(err);
-      toast("배경 제거에 실패했습니다. 네트워크 연결을 확인하고 다시 시도해 주세요.", "error");
+      cutoutErrors.set(charId, "배경 제거에 실패했습니다. 네트워크 연결을 확인하고 다시 시도해 주세요.");
     } finally {
       cutoutJobs.delete(charId);
       syncPhotoControls();
@@ -1127,6 +1128,8 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    exportedOnce = true;
+    syncSteps();
     toast(`PNG 저장 완료 · ${W} × ${H}`);
   }
   function gearText() {
@@ -1236,6 +1239,10 @@
     $("cutoutProgress").classList.toggle("indeterminate", busy && job < 0);
     $("cutoutBar").style.width = busy && job >= 0 ? `${job}%` : "";
     $("cutoutSeg").hidden = !c.cutout || busy;
+    const err = cutoutErrors.get(c.id);
+    $("cutoutError").hidden = !err || busy;
+    $("cutoutError").textContent = err || "";
+    if (err && !busy) $("cutoutLabel").textContent = "다시 시도";
     setChecked($("cutoutSeg"), "cutout", c.useCutout ? 1 : 0);
     const z = Math.round(c.zoom * 100);
     const range = $("photoZoom");
@@ -1307,11 +1314,37 @@
     syncCardInspector();
     if (activeTab === "char") syncCharInspector();
     syncHistoryButtons();
+    syncSteps();
   }
+  function syncSteps() {
+    const done = {
+      photo: doc.characters.some((c) => c.image),
+      cutout: doc.characters.some((c) => c.cutout),
+      gear: doc.characters.some((c) => gearEntries(c).length),
+      export: exportedOnce,
+    };
+    document.querySelectorAll("#steps [data-step]").forEach((li) => li.classList.toggle("is-done", Boolean(done[li.dataset.step])));
+  }
+  let exportedOnce = false;
+
+  // Editor theme (light by default from the system; the choice is remembered).
+  function applyTheme(theme) {
+    document.documentElement.dataset.editorTheme = theme;
+    const dark = theme === "dark";
+    $("themeBtn").innerHTML = `<svg><use href="#i-${dark ? "sun" : "moon"}"/></svg>`;
+    $("themeBtn").setAttribute("aria-label", dark ? "밝은 화면으로 전환" : "어두운 화면으로 전환");
+    document.querySelector('meta[name="theme-color"]').content = dark ? "#25282a" : "#ffffff";
+  }
+  $("themeBtn").addEventListener("click", () => {
+    const next = document.documentElement.dataset.editorTheme === "dark" ? "light" : "dark";
+    try { localStorage.setItem("studio-editor-theme", next); } catch { /* private mode */ }
+    applyTheme(next);
+  });
+  applyTheme(document.documentElement.dataset.editorTheme === "dark" ? "dark" : "light");
 
   // ---------------------------------------------------------------- UI events
   // swatches
-  $("swatches").innerHTML = PALETTES.map((p) => `<button class="swatch" type="button" role="radio" data-palette="${p.id}" title="${p.name}" style="background:${p.bg};--sw-accent:${p.accent}"><span class="swatch-label">${p.name}</span></button>`).join("");
+  $("swatches").innerHTML = PALETTES.map((p) => `<button class="tone" type="button" role="radio" data-palette="${p.id}"><span class="tone-chip" style="background:${p.bg}"></span>${p.name}</button>`).join("");
 
   function onLayerClick(ev) {
     const add = ev.target.closest("[data-add-char]");
@@ -1550,7 +1583,7 @@
     closeResults();
     $("searchInput").focus();
     const li = $("slots").querySelector(`[data-slot="${slot}"]`);
-    li?.animate?.([{ background: "rgba(91,124,250,0.22)" }, { background: "transparent" }], { duration: 700 });
+    li?.animate?.([{ background: "color-mix(in oklch, var(--foreground) 10%, transparent)" }, { background: "transparent" }], { duration: 700 });
   }
   function choose(i) {
     const r = results[i];
