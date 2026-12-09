@@ -18,7 +18,7 @@ function makeFixture() {
 }
 
 function populateBuildSources(root) {
-  for (const directory of ["styles", "models", "assets/data", "terms", "privacy", "guide", "contact", "support"]) {
+  for (const directory of ["styles", "models", "assets/data", "studio", "terms", "privacy", "guide", "contact", "support"]) {
     fs.mkdirSync(path.join(root, directory), { recursive: true });
   }
   for (const file of ["index.html", "app.js", "styles.css", "robots.txt", "sitemap.xml", "site.webmanifest", "google96c42eb007c2a9a8.html"]) {

@@ -599,7 +599,13 @@ const server = http.createServer(async (request, response) => {
     sendJson(response, 405, { error: "Method not allowed" }, { Allow: "GET, HEAD" });
     return;
   }
+  if (requestPath === "/studio") {
+    response.writeHead(301, { Location: "/studio/" });
+    response.end();
+    return;
+  }
   const cleanPagePaths = {
+    "/studio/": "studio/index.html",
     "/terms": "terms/index.html",
     "/terms/": "terms/index.html",
     "/privacy": "privacy/index.html",
@@ -613,6 +619,7 @@ const server = http.createServer(async (request, response) => {
   };
   const relativePath = requestPath === "/" ? "index.html" : (Object.hasOwn(cleanPagePaths, requestPath) ? cleanPagePaths[requestPath] : requestPath.replace(/^\/+/, ""));
   const publicFile = ["index.html", "app.js", "styles.css", "robots.txt", "sitemap.xml", "site.webmanifest", "google96c42eb007c2a9a8.html", "models/look-editor.js", "models/look-book.js", "models/image-assets.js", "models/image-validation.js", "models/draft-storage.js", "models/draft-schema.js", "models/i18n.js", "models/public-pages.js", "models/item-records.js", "models/item-search.js", "models/crop-plan.js", "models/card-layout.js", "models/card-copy.js", "models/card-gear-copy.js", "models/color-contrast.js", "models/card-materials.js", "models/card-png.js", "models/editor-navigation.js", "models/editor-history.js", "models/editor-theme.js", "models/title-typography.js", "models/background-removal.js", "terms/index.html", "privacy/index.html", "guide/index.html", "contact/index.html", "support/index.html"].includes(relativePath)
+    || /^studio\/(index\.html|studio\.css|studio\.js|mark\.svg)$/.test(relativePath)
     || /^(styles\/[^/]+\.css|assets\/(data|fonts|icons|themes)\/(?:[^/]+\/)*[^/]+\.(json|ttf|woff2?|svg|png|jpe?g|webp))$/.test(relativePath);
   const isAdditionalPublicModel = ["models/background-style.js", "models/draft-autosave.js", "models/look-record.js", "models/lucian-language.js", "models/lucian-tour.js", "models/equipment.js", "models/card-composition.js", "models/gear-sheet.js", "models/zip-store.js", "models/equipment-sheet-export.js"].includes(relativePath);
   const filePath = path.resolve(root, relativePath);

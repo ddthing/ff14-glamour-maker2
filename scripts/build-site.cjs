@@ -7,7 +7,7 @@ const protectedOutputRoots = new Set([
   'google96c42eb007c2a9a8.html', 'guide', 'index.html', 'models', 'node_modules', 'package-lock.json',
   'package.json', 'privacy', 'README.md', 'requirements-background-gpu.txt', 'requirements-background.txt',
   'robots.txt', 'scripts', 'server.js', 'site.webmanifest', 'sitemap.xml', 'skills-lock.json', 'styles',
-  'styles.css', 'support', 'terms', 'wrangler.toml', 'DESIGN.md', 'artifacts',
+  'styles.css', 'studio', 'support', 'terms', 'wrangler.toml', 'DESIGN.md', 'artifacts',
 ].map((name) => name.toLowerCase()));
 
 async function main() {
@@ -36,7 +36,7 @@ async function main() {
   if (configuredOutput) fs.rmSync(output, { recursive: true, force: true });
   fs.mkdirSync(output, { recursive: true });
 
-  for (const entry of ['index.html', 'app.js', 'styles.css', 'styles', 'assets', 'models', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'google96c42eb007c2a9a8.html', ...publicPageDirectories]) {
+  for (const entry of ['index.html', 'app.js', 'styles.css', 'styles', 'assets', 'models', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'google96c42eb007c2a9a8.html', 'studio', ...publicPageDirectories]) {
     fs.cpSync(path.join(root, entry), path.join(output, entry), { recursive: true });
   }
   partitionKoreanItemIndex(output, supportedItemSlots);

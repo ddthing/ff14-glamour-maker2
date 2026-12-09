@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>투영세트 스튜디오</title>
+    <meta name="description" content="FFXIV 스크린샷과 장비 목록으로 투영 룩북 카드를 만드는 편집기" />
+    <meta name="theme-color" content="#0c0c0e" />
+    <link rel="icon" type="image/svg+xml" href="./mark.svg" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700;900&display=swap" />
+    <link rel="stylesheet" href="./studio.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+        <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+        <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+        <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+        <symbol id="i-wand" viewBox="0 0 24 24"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M12.2 6.2 11 5"/><path d="m3 21 9-9"/></symbol>
+        <symbol id="i-frame" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 15h8M8 18h5"/></symbol>
+        <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+        <symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+        <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+        <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+        <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
+        <symbol id="i-slot-weapon" viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/></symbol>
+        <symbol id="i-slot-head" viewBox="0 0 24 24"><path d="M5 15a7 7 0 0 1 14 0"/><path d="M3 15h18v2.5H3z"/></symbol>
+        <symbol id="i-slot-body" viewBox="0 0 24 24"><path d="M8 3 4 6v5l3 1v9h10v-9l3-1V6l-4-3"/><path d="M8 3a4 4 0 0 0 8 0"/></symbol>
+        <symbol id="i-slot-hands" viewBox="0 0 24 24"><path d="M7 21v-6L4 11l1.5-1.5L8 12V5a1 1 0 0 1 2 0v6V4a1 1 0 0 1 2 0v7V5a1 1 0 0 1 2 0v7-4a1 1 0 0 1 2 0v8a5 5 0 0 1-5 5z"/></symbol>
+        <symbol id="i-slot-legs" viewBox="0 0 24 24"><path d="M6 3h12l1 18h-5l-2-11-2 11H5z"/></symbol>
+        <symbol id="i-slot-feet" viewBox="0 0 24 24"><path d="M7 3h5v10l7 3v4H5V3"/><path d="M5 17h14"/></symbol>
+        <symbol id="i-slot-earrings" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5"/><path d="M12 6.5v3"/><path d="M12 9.5 8.5 16 12 21l3.5-5z"/></symbol>
+        <symbol id="i-slot-necklace" viewBox="0 0 24 24"><path d="M5 3c0 7 3 11 7 11s7-4 7-11"/><path d="m12 14-2 3 2 3 2-3z"/></symbol>
+        <symbol id="i-slot-bracelet" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="5"/><ellipse cx="12" cy="12" rx="5" ry="2.5"/></symbol>
+        <symbol id="i-slot-ring" viewBox="0 0 24 24"><circle cx="12" cy="14" r="6"/><path d="m9 5 3-2 3 2-3 3z"/></symbol>
+      </defs>
+    </svg>
+
+    <div class="app" id="app">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="./mark.svg" alt="" width="24" height="24" />
+          <span class="brand-name">투영세트 <b>Studio</b></span>
+        </div>
+        <div class="doc-title">
+          <span class="doc-title-sep">/</span>
+          <span class="doc-title-text" id="docTitle">Untitled Look</span>
+          <span class="save-state" id="saveState" data-state="saved" aria-live="polite">저장됨</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="btn-group" role="group" aria-label="실행 취소">
+            <button class="icon-btn" id="undoBtn" type="button" aria-label="실행 취소 (Ctrl+Z)" title="실행 취소 (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button>
+            <button class="icon-btn" id="redoBtn" type="button" aria-label="다시 실행 (Ctrl+Shift+Z)" title="다시 실행 (Ctrl+Shift+Z)" disabled><svg><use href="#i-redo"/></svg></button>
+          </div>
+          <div class="zoom" role="group" aria-label="화면 배율">
+            <button class="icon-btn" id="zoomOutBtn" type="button" aria-label="축소"><svg><use href="#i-minus"/></svg></button>
+            <button class="zoom-value" id="zoomFitBtn" type="button" title="화면에 맞추기 (Shift+1)">맞춤</button>
+            <button class="icon-btn" id="zoomInBtn" type="button" aria-label="확대"><svg><use href="#i-plus"/></svg></button>
+          </div>
+          <div class="menu-wrap">
+            <button class="btn btn-primary" id="exportBtn" type="button" aria-haspopup="menu" aria-expanded="false">
+              <svg><use href="#i-download"/></svg><span>내보내기</span>
+            </button>
+            <div class="menu" id="exportMenu" role="menu" hidden>
+              <button class="menu-item" role="menuitem" type="button" data-action="png">
+                <svg><use href="#i-image"/></svg>
+                <span class="menu-item-text"><span>PNG 이미지 저장</span><small id="exportSize">2160 × 2700</small></span>
+                <kbd>⌘E</kbd>
+              </button>
+              <button class="menu-item" role="menuitem" type="button" data-action="copy-gear">
+                <svg><use href="#i-copy"/></svg>
+                <span class="menu-item-text"><span>장비 목록 텍스트 복사</span><small>커뮤니티 글에 붙여 넣기용</small></span>
+              </button>
+              <div class="menu-sep" role="separator"></div>
+              <button class="menu-item menu-item-danger" role="menuitem" type="button" data-action="reset">
+                <svg><use href="#i-file"/></svg>
+                <span class="menu-item-text"><span>새 카드로 시작</span><small>현재 카드를 비웁니다</small></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <aside class="panel panel-left" aria-label="레이어">
+        <div class="panel-head"><span class="panel-title">레이어</span></div>
+        <div class="layers" id="layers" role="listbox" aria-label="편집 대상"></div>
+        <button class="add-layer" id="addCharBtn" type="button"><svg><use href="#i-plus"/></svg><span>캐릭터 추가</span><span class="add-layer-count" id="charCount">1/4</span></button>
+        <div class="panel-foot">
+          <p class="hint"><kbd>드래그</kbd> 사진 위치 &nbsp;·&nbsp; <kbd>휠</kbd> 사진 확대</p>
+          <a class="legacy-link" href="../">이전 편집기</a>
+        </div>
+      </aside>
+
+      <main class="stage" id="stage" aria-label="카드 미리보기">
+        <div class="stage-inner" id="stageInner">
+          <canvas class="artboard" id="artboard" tabindex="0" aria-label="카드 미리보기. 사진을 끌어다 놓거나 클릭해 추가"></canvas>
+        </div>
+        <div class="drop-hint" id="dropHint" hidden><div><svg><use href="#i-image"/></svg><span>여기에 놓아 사진 추가</span></div></div>
+      </main>
+
+      <aside class="panel panel-right" aria-label="속성">
+        <div class="tabs" role="tablist" aria-label="속성 패널">
+          <button class="tab" role="tab" type="button" id="tabCard" data-tab="card" aria-selected="true">카드</button>
+          <button class="tab" role="tab" type="button" id="tabChar" data-tab="char" aria-selected="false">캐릭터</button>
+        </div>
+        <div class="char-chips" id="charChips" aria-label="캐릭터 선택"></div>
+
+        <!-- Card inspector -->
+        <div class="inspector" id="cardInspector" role="tabpanel" aria-labelledby="tabCard">
+          <section class="section">
+            <h3 class="section-title">템플릿</h3>
+            <div class="templates" id="templates" role="radiogroup" aria-label="템플릿">
+              <button class="template" type="button" role="radio" data-template="lookbook">
+                <span class="template-thumb t-lookbook"><i class="tl-photo"></i><i class="tl-title"></i><i class="tl-line"></i><i class="tl-line s"></i></span>
+                <span class="template-name">룩북</span>
+              </button>
+              <button class="template" type="button" role="radio" data-template="magazine">
+                <span class="template-thumb t-magazine"><i class="tm-photo"></i><i class="tm-title"></i><i class="tm-line"></i></span>
+                <span class="template-name">매거진</span>
+              </button>
+              <button class="template" type="button" role="radio" data-template="studio">
+                <span class="template-thumb t-studio"><i class="ts-title"></i><i class="ts-fig"></i><i class="ts-line"></i><i class="ts-line s"></i></span>
+                <span class="template-name">스튜디오</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="section">
+            <h3 class="section-title">비율</h3>
+            <div class="segmented" id="formatSeg" role="radiogroup" aria-label="카드 비율">
+              <button type="button" role="radio" data-format="portrait">4:5<small>세로</small></button>
+              <button type="button" role="radio" data-format="square">1:1<small>정사각</small></button>
+              <button type="button" role="radio" data-format="landscape">16:9<small>가로</small></button>
+            </div>
+          </section>
+
+          <section class="section">
+            <h3 class="section-title">텍스트</h3>
+            <label class="field"><span class="field-label">제목</span><input class="input" id="titleInput" maxlength="40" autocomplete="off" /></label>
+            <div class="field-row">
+              <label class="field"><span class="field-label">머리말</span><input class="input" id="kickerInput" maxlength="32" autocomplete="off" placeholder="GLAMOUR NOTE" /></label>
+              <label class="field"><span class="field-label">크레딧</span><input class="input" id="creditInput" maxlength="40" autocomplete="off" placeholder="@캐릭터 · 서버" /></label>
+            </div>
+            <div class="field">
+              <span class="field-label" id="fontLabel">제목 서체</span>
+              <div class="segmented compact" id="fontSeg" role="radiogroup" aria-labelledby="fontLabel">
+                <button type="button" role="radio" data-font="serif" class="font-serif">명조</button>
+                <button type="button" role="radio" data-font="sans" class="font-sans">고딕</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="section">
+            <h3 class="section-title">색상</h3>
+            <div class="swatches" id="swatches" role="radiogroup" aria-label="색상 테마"></div>
+          </section>
+
+          <section class="section">
+            <h3 class="section-title">표시</h3>
+            <label class="switch-row"><span>장비 목록</span><input type="checkbox" class="switch" id="showGear" /></label>
+            <label class="switch-row"><span>염료 이름</span><input type="checkbox" class="switch" id="showDyes" /></label>
+          </section>
+        </div>
+
+        <!-- Character inspector -->
+        <div class="inspector" id="charInspector" role="tabpanel" aria-labelledby="tabChar" hidden>
+          <section class="section">
+            <div class="section-head">
+              <h3 class="section-title" id="charHeading">캐릭터 01</h3>
+              <button class="icon-btn sm danger" id="removeCharBtn" type="button" aria-label="이 캐릭터 삭제" title="이 캐릭터 삭제"><svg><use href="#i-trash"/></svg></button>
+            </div>
+            <label class="field"><span class="field-label">이름 <em>선택</em></span><input class="input" id="charName" maxlength="24" autocomplete="off" placeholder="카드에 표시할 이름" /></label>
+          </section>
+
+          <section class="section">
+            <h3 class="section-title">사진</h3>
+            <div class="photo-empty" id="photoEmpty">
+              <button class="dropzone" id="photoPick" type="button">
+                <svg><use href="#i-image"/></svg>
+                <span><b>사진 선택</b> 또는 카드 위로 끌어다 놓기</span>
+                <small>PNG · JPG · WebP</small>
+              </button>
+            </div>
+            <div class="photo-ready" id="photoReady" hidden>
+              <div class="photo-row">
+                <div class="photo-thumb" id="photoThumb"></div>
+                <div class="photo-actions">
+                  <button class="btn btn-ghost sm" id="photoReplace" type="button"><svg><use href="#i-image"/></svg>교체</button>
+                  <button class="btn btn-ghost sm" id="photoRemove" type="button"><svg><use href="#i-trash"/></svg>삭제</button>
+                </div>
+              </div>
+              <div class="cutout">
+                <button class="btn btn-secondary full" id="cutoutBtn" type="button"><svg><use href="#i-wand"/></svg><span id="cutoutLabel">배경 제거</span></button>
+                <div class="progress" id="cutoutProgress" hidden><div class="progress-bar" id="cutoutBar"></div></div>
+                <div class="segmented compact" id="cutoutSeg" role="radiogroup" aria-label="사용할 이미지" hidden>
+                  <button type="button" role="radio" data-cutout="0">원본</button>
+                  <button type="button" role="radio" data-cutout="1">배경 제거본</button>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-label-row"><span class="field-label">확대</span><output id="zoomOut" class="mono">100%</output></div>
+                <input type="range" class="range" id="photoZoom" min="50" max="300" step="1" aria-label="사진 확대" />
+              </div>
+              <button class="btn btn-ghost sm" id="photoResetPos" type="button"><svg><use href="#i-reset"/></svg>위치·확대 초기화</button>
+            </div>
+          </section>
+
+          <section class="section section-gear">
+            <div class="section-head">
+              <h3 class="section-title">장비</h3>
+              <span class="badge" id="gearCount">0/10</span>
+            </div>
+            <div class="search" id="search">
+              <div class="search-box">
+                <svg class="search-icon"><use href="#i-search"/></svg>
+                <input class="input search-input" id="searchInput" type="search" autocomplete="off" spellcheck="false" placeholder="아이템 이름으로 검색" aria-label="아이템 검색" aria-controls="searchResults" aria-expanded="false" role="combobox" aria-autocomplete="list" />
+                <span class="search-scope" id="searchScope" hidden><span id="searchScopeLabel"></span><button type="button" id="searchScopeClear" aria-label="부위 필터 해제"><svg><use href="#i-x"/></svg></button></span>
+              </div>
+              <div class="search-results" id="searchResults" role="listbox" hidden></div>
+            </div>
+            <ul class="slots" id="slots"></ul>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" hidden />
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="./studio.js"></script>
+  </body>
+</html>
